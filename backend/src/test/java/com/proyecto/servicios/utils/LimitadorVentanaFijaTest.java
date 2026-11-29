@@ -105,6 +105,15 @@ class LimitadorVentanaFijaTest {
     }
 
     @Test
+    void consultarReparaElContadorSiRedisNoInformaElVencimiento() {
+        when(valores.get("k")).thenReturn("9");
+        when(redis.getExpire("k", TimeUnit.SECONDS)).thenReturn(null);
+
+        assertEquals(60, limitador.consultar("k", 5, VENTANA).reintentarEnSegundos());
+        verify(redis).expire("k", VENTANA);
+    }
+
+    @Test
     void consultarUsaLaCuentaEnMemoriaSiRedisFalla() {
         when(valores.increment("k")).thenThrow(new RedisConnectionFailureException("caído"));
         when(valores.get("k")).thenThrow(new RedisConnectionFailureException("caído"));

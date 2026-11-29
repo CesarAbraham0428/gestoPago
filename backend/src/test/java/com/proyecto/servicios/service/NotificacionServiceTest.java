@@ -107,6 +107,27 @@ class NotificacionServiceTest {
     }
 
     @Test
+    void unaReferenciaCortaSeMuestraCompleta() {
+        Pago pago = pago();
+        pago.setReferencia("123");
+
+        Notificacion n = registrar(pago, TipoNotificacion.PAGO_APROBADO);
+
+        assertTrue(n.getMensaje().contains("destino ••••123"));
+    }
+
+    @Test
+    void sinReferenciaNiTelefonoNoMencionaDestino() {
+        Pago pago = pago();
+        pago.setReferencia(null);
+        pago.setTelefono(null);
+
+        Notificacion n = registrar(pago, TipoNotificacion.PAGO_APROBADO);
+
+        assertFalse(n.getMensaje().contains("destino"));
+    }
+
+    @Test
     void listarDevuelveLaPaginaYElTotalSinLeer() {
         Notificacion n = new Notificacion();
         n.setId(3);

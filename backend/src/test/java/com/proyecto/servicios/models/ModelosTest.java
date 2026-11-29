@@ -15,6 +15,8 @@ import com.proyecto.servicios.models.request.ClienteIdentificacionRequest;
 import com.proyecto.servicios.models.request.ClienteRequest;
 import com.proyecto.servicios.models.request.DomicilioRequest;
 import com.proyecto.servicios.models.request.LoginRequest;
+import com.proyecto.servicios.models.request.NotificacionLeidaRequest;
+import com.proyecto.servicios.models.request.NotificacionesRequest;
 import com.proyecto.servicios.models.request.PagoServicioRequest;
 import com.proyecto.servicios.models.request.VerificacionCodigoRequest;
 import com.proyecto.servicios.models.response.DesafioResponse;
@@ -47,6 +49,8 @@ class ModelosTest {
                 () -> new ClienteActualizacionPorIdentidadRequest(null, null).rechazarCampo("x", 1));
         assertThrows(IllegalArgumentException.class, () -> new ClienteConsultaRequest().rechazarCampo("x", 1));
         assertThrows(IllegalArgumentException.class, () -> clienteRequest().rechazarCampo("x", 1));
+        assertThrows(IllegalArgumentException.class, () -> new NotificacionesRequest(1, 5).rechazarCampo("x", 1));
+        assertThrows(IllegalArgumentException.class, () -> new NotificacionLeidaRequest(1).rechazarCampo("x", 1));
 
         assertFalse(new PagoServicioRequest("1", 1, 1, BigDecimal.ONE, null, null, "654321").toString().contains("654321"));
         assertFalse(new LoginRequest("a@b.mx", "secreto").toString().contains("secreto"));
@@ -55,6 +59,14 @@ class ModelosTest {
         assertFalse(new VerificacionCodigoRequest("d", "123456", true).toString().contains("123456"));
         assertFalse(new PagoServicioRequest("1", 1, 2, BigDecimal.ONE, null, null, "9876").toString()
                 .contains("9876"));
+    }
+
+    @Test
+    void laBandejaDeNotificacionesUsaLaPrimeraPaginaDe20SinValores() {
+        assertEquals(0, new NotificacionesRequest(null, null).pagina());
+        assertEquals(20, new NotificacionesRequest(null, null).tamanio());
+        assertEquals(3, new NotificacionesRequest(3, 50).pagina());
+        assertEquals(50, new NotificacionesRequest(3, 50).tamanio());
     }
 
     private ClienteRequest clienteRequest() {

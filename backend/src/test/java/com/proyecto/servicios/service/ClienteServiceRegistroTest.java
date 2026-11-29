@@ -107,6 +107,7 @@ class ClienteServiceRegistroTest {
     void registrarGuardaClienteDomicilioCuentaYUsuarioNormalizados() {
         when(cuentas.siguienteNumero()).thenReturn("000000000000000001");
         when(encoder.encode(PASSWORD)).thenReturn("hash");
+        when(domicilios.save(any(Domicilio.class))).thenAnswer(i -> i.getArgument(0));
 
         ClienteResponse respuesta = servicio().registrar(solicitud(LocalDate.of(1990, 1, 1), PASSWORD));
 
@@ -130,6 +131,7 @@ class ClienteServiceRegistroTest {
         assertEquals("hash", usuario.getValue().getPasswordHash());
         assertEquals("ana@example.com", usuario.getValue().getCorreo());
         verify(em).flush();
+        verify(em).refresh(domicilio.getValue());
         assertEquals("ana@example.com", respuesta.correoElectronico());
         assertEquals(1, respuesta.cuentas().size());
     }
