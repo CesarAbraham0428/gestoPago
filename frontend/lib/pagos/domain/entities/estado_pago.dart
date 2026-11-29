@@ -22,8 +22,6 @@ class EstadoPago {
   final int? idTx;
   final String? numAutorizacion;
 
-  CategoriaPago get categoria => categoriaDeEstado(estado);
-
   bool get aprobado => estado == 'APROBADO';
   bool get rechazado => estado == 'RECHAZADO';
   bool get enProceso => estado == 'PENDIENTE' || estado == 'EN_REVISION';

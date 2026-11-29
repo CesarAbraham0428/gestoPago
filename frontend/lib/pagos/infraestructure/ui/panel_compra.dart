@@ -898,8 +898,9 @@ class _VistaResultadoState extends State<_VistaResultado> {
     } on AppException catch (e) {
       if (mounted) setState(() => _errorConsulta = e.message);
     } on Object {
-      if (mounted)
+      if (mounted) {
         setState(() => _errorConsulta = 'No pudimos consultar el estado.');
+      }
     }
     if (mounted) setState(() => _consultando = false);
   }

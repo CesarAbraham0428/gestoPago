@@ -3,9 +3,7 @@ import 'package:toastification/toastification.dart';
 
 /// Servicio global de notificaciones (toasts) arriba a la derecha.
 /// Requiere que la app esté envuelta en [ToastificationWrapper] (ver `app.dart`).
-class Notificaciones {
-  const Notificaciones._();
-
+abstract final class Notificaciones {
   static void exito(String titulo, {String? detalle}) =>
       _mostrar(ToastificationType.success, titulo, detalle);
 

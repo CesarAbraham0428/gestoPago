@@ -352,8 +352,9 @@ void main() {
         ..alHistorial = (n) {
           if (n == 0) return Future.value(pagina([compra('U1')], total: 3));
           intento++;
-          if (intento == 1)
+          if (intento == 1) {
             throw const ApiException(500, 'No hay más por ahora');
+          }
           return espera.future;
         };
       await abrir(tester, pagos);
@@ -499,8 +500,9 @@ void main() {
       ) async {
         final pagos = PagosFalso()
           ..alHistorial = (n) async {
-            if (n == 0)
+            if (n == 0) {
               return pagina([compra('OTRO0000000001')], n: 0, total: 2);
+            }
             return pagina(
               [compra(upc, producto: 'Pago antiguo')],
               n: 1,

@@ -127,8 +127,9 @@ Perfil perfilDesdeJson(Map<String, dynamic> j) {
                 final id = c['id'];
                 final numero = c['numeroCuenta'];
                 final saldo = c['saldo'];
-                if (id is! int || numero is! String || saldo is! num)
+                if (id is! int || numero is! String || saldo is! num) {
                   return null;
+                }
                 return Cuenta(
                   id: id,
                   numeroCuenta: numero,

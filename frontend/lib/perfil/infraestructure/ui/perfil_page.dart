@@ -27,8 +27,9 @@ class _ConPerfilState extends State<_ConPerfil> {
   @override
   void initState() {
     super.initState();
-    if (widget.controller.estado == EstadoPerfil.inicial)
+    if (widget.controller.estado == EstadoPerfil.inicial) {
       widget.controller.cargar();
+    }
   }
 
   @override
