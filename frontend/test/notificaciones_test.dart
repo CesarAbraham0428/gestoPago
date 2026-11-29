@@ -39,6 +39,8 @@ class _RepoFalso implements NotificacionesRepository {
   int noLeidas = 0;
   int totalPaginas = 1;
   bool falla = false;
+  Object? errorInesperado; // no es AppException
+  Completer<void>? bloqueo;
   final leidas = <int>[];
   int todasLeidas = 0;
   int consultas = 0;
@@ -49,6 +51,8 @@ class _RepoFalso implements NotificacionesRepository {
     required int tamanio,
   }) async {
     consultas++;
+    await bloqueo?.future;
+    if (errorInesperado != null) throw errorInesperado!; // ignore: only_throw_errors
     if (falla) throw const ConexionException();
     return PaginaNotificaciones(
       elementos: lista,
@@ -193,6 +197,50 @@ void main() {
 
       expect(controller.estado, EstadoNotificaciones.error);
       expect(controller.error, isNotNull);
+    });
+
+    test('un error inesperado también deja un mensaje de error', () async {
+      repo.errorInesperado = StateError('boom');
+
+      await controller.recargar();
+
+      expect(controller.estado, EstadoNotificaciones.error);
+      expect(controller.error, 'No pudimos cargar tus notificaciones.');
+    });
+
+    test('cargar más informa el progreso y los errores sin perder la lista', () async {
+      repo.lista = [_n(1)];
+      repo.totalPaginas = 3;
+      await controller.recargar();
+
+      repo.bloqueo = Completer<void>();
+      final carga = controller.cargarMas();
+      expect(controller.cargandoMas, isTrue);
+      repo.falla = true;
+      repo.bloqueo!.complete();
+      await carga;
+      expect(controller.cargandoMas, isFalse);
+      expect(controller.errorMas, isNotNull);
+
+      repo
+        ..bloqueo = null
+        ..falla = false
+        ..errorInesperado = StateError('boom');
+      await controller.cargarMas();
+      expect(controller.errorMas, 'No pudimos cargar más notificaciones.');
+      expect(controller.items.map((n) => n.id), [1]);
+    });
+
+    test('si falla marcar todas, se vuelve a consultar', () async {
+      repo.lista = [_n(2), _n(1)];
+      repo.noLeidas = 2;
+      await controller.recargar();
+      repo.falla = true;
+
+      await controller.marcarTodasLeidas();
+      await Future<void>.delayed(Duration.zero);
+
+      expect(repo.consultas, greaterThan(1));
     });
 
     test('cargar más agrega la siguiente página sin duplicar', () async {
@@ -389,6 +437,61 @@ void main() {
 
       expect(repo.todasLeidas, 1);
       expect(find.text('No tienes notificaciones sin leer.'), findsOneWidget);
+    });
+
+    testWidgets('ver más antiguas carga la siguiente página y avisa si falla', (
+      tester,
+    ) async {
+      repo.lista = [_n(1)];
+      repo.totalPaginas = 3;
+      await montar(tester);
+
+      repo.bloqueo = Completer<void>();
+      await tester.tap(find.text('Ver más antiguas'));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      repo.falla = true;
+      repo.bloqueo!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Ver más antiguas'), findsOneWidget);
+      expect(find.textContaining('conexión', findRichText: true), findsWidgets);
+    });
+
+    testWidgets('arrastrar hacia abajo recarga y "Todas" quita el filtro', (
+      tester,
+    ) async {
+      repo.lista = [_n(2), _n(1, leida: true)];
+      repo.noLeidas = 1;
+      await montar(tester);
+      await tester.tap(find.text('Sin leer (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Todas'));
+      await tester.pumpAndSettle();
+      expect(controller.soloNoLeidas, isFalse);
+
+      final antes = repo.consultas;
+      await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+
+      expect(repo.consultas, greaterThan(antes));
+    });
+
+    testWidgets('muestra los distintos tipos y las fechas antiguas', (
+      tester,
+    ) async {
+      final vieja = DateTime.now().subtract(const Duration(days: 9));
+      repo.lista = [
+        Notificacion.desdeJson(_json(3, tipo: 'PAGO_EN_REVISION'))!,
+        Notificacion.desdeJson(_json(2, tipo: 'OTRO'))!,
+        Notificacion.desdeJson(_json(1, fecha: vieja))!,
+      ];
+      repo.noLeidas = 3;
+      await montar(tester);
+
+      expect(find.byIcon(Icons.hourglass_top), findsOneWidget);
+      expect(find.byIcon(Icons.notifications), findsWidgets);
+      expect(find.text('HOY'), findsOneWidget);
     });
 
     testWidgets('un fallo de carga permite reintentar', (tester) async {

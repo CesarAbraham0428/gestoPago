@@ -93,6 +93,39 @@ void main() {
     });
   });
 
+  group('ApiClientesRepository con respuestas inválidas', () {
+    ApiClientesRepository con(Map<String, Object?> yo, Map<String, Object?> consulta) => ApiClientesRepository(
+      ApiClient(
+        baseUrl: 'http://api',
+        client: MockClient((r) async {
+          final datos = r.url.path == '/usuarios/me' ? yo : consulta;
+          return http.Response(
+            jsonEncode({'mensaje': 'ok', 'datos': datos}),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }),
+      ),
+    );
+
+    test('sin identificador del usuario no se puede saber el rol ni listar', () async {
+      final repo = con({'clienteId': 'x', 'correo': 1}, {});
+      await expectLater(repo.esAdministrador(), throwsA(isA<ConexionException>()));
+      await expectLater(repo.listar(), throwsA(isA<ConexionException>()));
+    });
+
+    test('una lista que no es lista o un cliente sin id se rechazan', () async {
+      await expectLater(
+        con({'clienteId': 1}, {'datos': 'nada'}).listar(),
+        throwsA(isA<ConexionException>()),
+      );
+      await expectLater(
+        con({'clienteId': 1}, {'datos': [{'id': 'x'}]}).listar(),
+        throwsA(isA<ConexionException>()),
+      );
+    });
+  });
+
   group('ClientesController', () {
     ClientesFalso repo() => ClientesFalso(
       admin: true,

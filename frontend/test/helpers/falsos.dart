@@ -238,8 +238,13 @@ class PerfilFalso implements PerfilRepository {
   }
 }
 
-Perfil perfilPrueba({String empresa = 'Acme', String? telefonoAlternativo}) => Perfil(
+Perfil perfilPrueba({
+  String empresa = 'Acme',
+  String? telefonoAlternativo,
+  String? segundoNombre,
+}) => Perfil(
   primerNombre: 'Ana',
+  segundoNombre: segundoNombre,
   apellidoPaterno: 'Pérez',
   apellidoMaterno: 'López',
   fechaNacimiento: DateTime(1995, 4, 12),
