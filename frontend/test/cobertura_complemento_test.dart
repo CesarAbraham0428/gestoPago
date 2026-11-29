@@ -257,11 +257,15 @@ void main() {
       expect(find.text('06000'), findsOneWidget);
       expect(find.text('Teléfono alternativo'), findsOneWidget);
       expect(find.text('Ingreso mensual'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('pestana-cuentas')));
+      await tester.pumpAndSettle();
       expect(find.text('Sin cuentas bancarias registradas.'), findsNothing);
     });
 
     testWidgets('un cliente sin cuentas lo dice', (tester) async {
       await abrirLista(tester, [completo(conCuentas: false)], id: 5);
+      await tester.tap(find.byKey(const ValueKey('pestana-cuentas')));
+      await tester.pumpAndSettle();
 
       expect(find.text('Sin cuentas bancarias registradas.'), findsOneWidget);
     });

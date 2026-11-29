@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:frontend/core/catalogos/catalogos.dart';
 import 'package:flutter/material.dart';
 import 'package:toastification/toastification.dart';
@@ -8,6 +9,7 @@ import 'package:frontend/authentication/domain/entities/sesion.dart';
 import 'package:frontend/authentication/domain/ports/almacen_sesion.dart';
 import 'package:frontend/authentication/domain/ports/autenticacion_gateway.dart';
 import 'package:frontend/clientes/domain/entities/cliente_admin.dart';
+import 'package:frontend/clientes/domain/entities/filtros_cliente.dart';
 import 'package:frontend/clientes/domain/ports/clientes_repository.dart';
 import 'package:frontend/core/theme/app_theme.dart';
 import 'package:frontend/pagos/domain/entities/comprobante.dart';
@@ -283,8 +285,12 @@ class ClientesFalso implements ClientesRepository {
   Object? errorRol;
   Object? errorListar;
   Object? errorCambiar;
+  Object? errorCuenta;
+  Completer<void>? esperaCuenta;
   int listados = 0;
+  final List<FiltrosCliente> filtrosPedidos = [];
   final List<({String rfc, bool activo})> cambios = [];
+  final List<({String numeroCuenta, bool activa})> cambiosCuentas = [];
 
   @override
   Future<bool> esAdministrador() async {
@@ -293,8 +299,9 @@ class ClientesFalso implements ClientesRepository {
   }
 
   @override
-  Future<List<ClienteAdmin>> listar() async {
+  Future<List<ClienteAdmin>> listar({FiltrosCliente filtros = const FiltrosCliente()}) async {
     listados++;
+    filtrosPedidos.add(filtros);
     if (errorListar != null) throw errorListar!; // ignore: only_throw_errors
     return List.of(clientes);
   }
@@ -316,6 +323,25 @@ class ClientesFalso implements ClientesRepository {
             : c,
     ];
   }
+
+  @override
+  Future<void> cambiarEstadoCuenta({required String numeroCuenta, required bool activa}) async {
+    await esperaCuenta?.future;
+    if (errorCuenta != null) throw errorCuenta!; // ignore: only_throw_errors
+    cambiosCuentas.add((numeroCuenta: numeroCuenta, activa: activa));
+    clientes = [
+      for (final c in clientes)
+        c.perfil.cuentas.any((x) => x.numeroCuenta == numeroCuenta)
+            ? clientePrueba(
+                c.id,
+                c.perfil.primerNombre,
+                c.perfil.apellidoPaterno,
+                activo: c.activo,
+                cuentaActiva: activa,
+              )
+            : c,
+    ];
+  }
 }
 
 ClienteAdmin clientePrueba(
@@ -323,6 +349,7 @@ ClienteAdmin clientePrueba(
   String nombre,
   String apellido, {
   bool activo = true,
+  bool? cuentaActiva,
 }) => ClienteAdmin(
   id: id,
   activo: activo,
@@ -343,7 +370,7 @@ ClienteAdmin clientePrueba(
         id: id,
         numeroCuenta: '00000000000000000$id',
         saldo: 100,
-        activa: activo,
+        activa: cuentaActiva ?? activo,
       ),
     ],
   ),

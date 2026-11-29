@@ -3,16 +3,19 @@ import '../../../core/error/mensajes_usuario.dart';
 import '../../../core/network/api_client.dart';
 import '../../../perfil/infraestructure/adapters/api_perfil_repository.dart';
 import '../../domain/entities/cliente_admin.dart';
+import '../../domain/entities/filtros_cliente.dart';
 import '../../domain/ports/clientes_repository.dart';
 
 /// Adaptador HTTP del puerto [ClientesRepository].
 ///
 /// GET  /usuarios/me                       -> datos: {clienteId, correo, ...}
-/// POST /clientes/consultar {pagina,tamanio<=100,correo?}
+/// POST /clientes/consultar {pagina,tamanio<=100,rfc?,curp?,correo?,numeroCuenta?,desde?,hasta?}
 ///   -> datos: {datos:[ClienteResponse con rol y activo], totalPaginas}
 ///   Un administrador recibe a todos los clientes; los demás, solo a sí mismos.
 /// POST /clientes/desactivar | /clientes/activar {rfc}
 ///   -> 200; 403 si quien pide no es administrador (activar) · 404 no existe
+/// PATCH /cuentas/estado {numeroCuenta,activa}
+///   -> datos: la cuenta; 404 no existe · 409 si el cliente está inactivo y se quiere activar
 class ApiClientesRepository implements ClientesRepository {
   ApiClientesRepository(this._api);
   final ApiClient _api;
@@ -37,7 +40,9 @@ class ApiClientesRepository implements ClientesRepository {
   }
 
   @override
-  Future<List<ClienteAdmin>> listar() async {
+  Future<List<ClienteAdmin>> listar({
+    FiltrosCliente filtros = const FiltrosCliente(),
+  }) async {
     final yo = (await _api.get('/usuarios/me')).dataAsMap['clienteId'];
     if (yo is! int) throw _invalida();
     final clientes = <ClienteAdmin>[];
@@ -46,7 +51,7 @@ class ApiClientesRepository implements ClientesRepository {
     do {
       final d = (await _api.post(
         '/clientes/consultar',
-        body: {'pagina': pagina, 'tamanio': _tamanioPagina},
+        body: {...filtros.toJson(), 'pagina': pagina, 'tamanio': _tamanioPagina},
       )).dataAsMap;
       final lista = d['datos'];
       if (lista is! List) throw _invalida();
@@ -64,6 +69,17 @@ class ApiClientesRepository implements ClientesRepository {
     await _api.post(
       activo ? '/clientes/activar' : '/clientes/desactivar',
       body: {'rfc': rfc},
+    );
+  }
+
+  @override
+  Future<void> cambiarEstadoCuenta({
+    required String numeroCuenta,
+    required bool activa,
+  }) async {
+    await _api.patch(
+      '/cuentas/estado',
+      body: {'numeroCuenta': numeroCuenta, 'activa': activa},
     );
   }
 
