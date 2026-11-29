@@ -19,7 +19,8 @@ class ApiCuentasRepository implements CuentasRepository {
   Future<List<Cuenta>> obtenerActivas() async {
     final respuesta = await _api.post(
       '/cuentas/consultar',
-      body: {'activo': true, 'pagina': 0, 'tamanio': 20},
+      // "propias": con una cuenta de administrador el servidor devolvería las de todos.
+      body: {'activo': true, 'propias': true, 'pagina': 0, 'tamanio': 20},
     );
     final lista = respuesta.dataAsMap['datos'];
     if (lista is! List) return const [];

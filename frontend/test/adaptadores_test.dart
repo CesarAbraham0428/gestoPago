@@ -238,6 +238,8 @@ void main() {
       expect(cuentas.map((c) => c.id), [1]);
       expect(cuentas.single.saldo, 10);
       expect(s.ultima!.url.path, '/cuentas/consultar');
+      // un administrador solo debe poder pagar con sus propias cuentas
+      expect(s.cuerpo['propias'], isTrue);
     });
 
     test('sin lista devuelve vacío', () async {
