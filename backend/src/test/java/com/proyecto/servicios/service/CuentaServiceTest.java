@@ -83,6 +83,17 @@ class CuentaServiceTest {
     }
 
     @Test
+    void administradorConElFiltroPropiasSoloVeSusCuentas() {
+        usuario.getCliente().setRol(Rol.Administrador);
+        when(cuentas.consultar(eq(true), isNull(), isNull(), eq(3), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        service.consultar(new CuentaConsultaRequest(true, null, null, 0, 20, true), 7);
+
+        verify(cuentas).consultar(eq(true), isNull(), isNull(), eq(3), any(Pageable.class));
+    }
+
+    @Test
     void estadoAjenoNoObtieneCuentaNiModificaDatos() {
         when(cuentas.findByNumeroCuentaAndClienteId(NUMERO, 3)).thenReturn(Optional.empty());
 

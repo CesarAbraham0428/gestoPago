@@ -46,7 +46,10 @@ public class CuentaService {
         if (request.saldo() != null && request.saldo().signum() < 0) {
             throw new ValidacionException("El saldo no puede ser negativo");
         }
-        Integer clienteId = autorizacion.clienteIdParaConsulta(usuarioAutenticadoId);
+        // "propias": quien paga solo ve sus cuentas; el administrador sin ese filtro las ve todas.
+        Integer clienteId = Boolean.TRUE.equals(request.propias())
+                ? autorizacion.clienteIdPropio(usuarioAutenticadoId)
+                : autorizacion.clienteIdParaConsulta(usuarioAutenticadoId);
         Pageable pageable = PageRequest.of(request.pagina(), request.tamanio(), Sort.by("id"));
         Page<CuentaResponse> resultado = cuentas.consultar(request.activo(), request.saldo(),
                 request.numeroCuenta(), clienteId, pageable);

@@ -31,6 +31,18 @@ public class AutorizacionService {
         }
     }
 
+    /** El cliente del usuario autenticado, sin importar su rol (a diferencia de {@link #clienteIdParaConsulta}). */
+    public Integer clienteIdPropio(Integer usuarioAutenticadoId) {
+        return usuarioActivo(usuarioAutenticadoId).getCliente().getId();
+    }
+
+    /** Solo el dueño: un administrador tampoco puede operar con los recursos de otro cliente. */
+    public void autorizarPropietario(Integer clienteId, Integer usuarioAutenticadoId) {
+        if (!clienteIdPropio(usuarioAutenticadoId).equals(clienteId)) {
+            throw accesoDenegado();
+        }
+    }
+
     public void exigirAdministrador(Integer usuarioAutenticadoId) {
         if (usuarioActivo(usuarioAutenticadoId).getCliente().getRol() != Rol.Administrador) {
             throw accesoDenegado();

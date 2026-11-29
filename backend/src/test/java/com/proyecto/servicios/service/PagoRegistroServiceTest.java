@@ -141,6 +141,26 @@ class PagoRegistroServiceTest {
     }
 
     @Test
+    void ningunAdministradorPuedePagarConLaCuentaDeOtroCliente() {
+        usuarios.findById(7).orElseThrow().getCliente().setRol(com.proyecto.servicios.entity.sf.Rol.Administrador);
+        Cliente otro = new Cliente();
+        otro.setId(99);
+        cuenta.setCliente(otro);
+
+        assertEstado(HttpStatus.FORBIDDEN, request("10.00", "123456"));
+        assertEquals(new BigDecimal("150.00"), cuenta.getSaldo());
+    }
+
+    @Test
+    void unAdministradorSiPuedePagarConSuPropiaCuenta() {
+        usuarios.findById(7).orElseThrow().getCliente().setRol(com.proyecto.servicios.entity.sf.Rol.Administrador);
+
+        service.reservar(request("100.00", "123456"), producto, recarga, "UPC1234567", "{}", 7);
+
+        assertEquals(new BigDecimal("50.00"), cuenta.getSaldo());
+    }
+
+    @Test
     void revertirDevuelveMontoYComision() {
         Pago pago = pagoPendiente(EstadoPago.PENDIENTE);
         pago.setComisionCliente(new BigDecimal("12.00"));

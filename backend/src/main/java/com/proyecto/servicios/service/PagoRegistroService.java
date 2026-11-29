@@ -60,7 +60,7 @@ public class PagoRegistroService {
             String upc, String peticion, Integer usuarioAutenticadoId) {
         Cuenta cuenta = cuentas.bloquearPorNumero(request.numeroCuenta())
                 .orElseThrow(CuentaNoEncontradaException::new);
-        autorizacion.autorizarCliente(cuenta.getCliente().getId(), usuarioAutenticadoId);
+        autorizacion.autorizarPropietario(cuenta.getCliente().getId(), usuarioAutenticadoId);
 
         if (!cuenta.isEstaActiva()) {
             throw new NegocioException(HttpStatus.CONFLICT, "La cuenta no está activa");
