@@ -51,7 +51,10 @@ class PerfilController extends ChangeNotifier {
     notifyListeners();
     String? error;
     try {
-      _perfil = await _repositorio.actualizar(rfc: actual.rfc, cambios: cambios);
+      _perfil = await _repositorio.actualizar(
+        rfc: actual.rfc,
+        cambios: cambios,
+      );
     } on AppException catch (e) {
       error = e.message;
     } on Object {
@@ -62,25 +65,26 @@ class PerfilController extends ChangeNotifier {
     return error;
   }
 
-  /// Cambia el PIN de una cuenta. Devuelve null si salió bien o el mensaje de
-  /// error. El PIN no se guarda aquí: solo pasa de la pantalla a la API.
-  Future<String?> cambiarPin({
-    required String numeroCuenta,
-    String? pinActual,
-    required String pinNuevo,
+  /// Devuelve null si se cambió o el mensaje de error. Al éxito el servidor cierra
+  /// la sesión: quien llama debe llevar al usuario a iniciar sesión de nuevo.
+  Future<String?> cambiarPassword({
+    required String actual,
+    required String nueva,
   }) async {
+    if (_guardando) return null;
+    _guardando = true;
+    notifyListeners();
+    String? error;
     try {
-      await _repositorio.cambiarPin(
-        numeroCuenta: numeroCuenta,
-        pinActual: pinActual,
-        pinNuevo: pinNuevo,
-      );
-      return null;
+      await _repositorio.cambiarPassword(actual: actual, nueva: nueva);
     } on AppException catch (e) {
-      return e.message;
+      error = e.message;
     } on Object {
-      return 'No pudimos cambiar tu PIN.';
+      error = 'No pudimos cambiar tu contraseña.';
     }
+    _guardando = false;
+    notifyListeners();
+    return error;
   }
 
   void limpiar() {

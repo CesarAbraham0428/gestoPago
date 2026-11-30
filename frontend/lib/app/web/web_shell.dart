@@ -5,7 +5,6 @@ import '../../authentication/application/sesion_controller.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/ui/breakpoints.dart';
 import '../../core/ui/ilustracion.dart';
-import '../../core/ui/monograma.dart';
 import '../../core/ui/logo_app.dart';
 import '../dependencias.dart';
 import '../shell_comun.dart';
@@ -17,33 +16,48 @@ Widget construirShellWeb(
   GoRouterState state,
   Widget contenido,
 ) {
-  final sesion = DependenciasScope.of(context).sesion;
+  final deps = DependenciasScope.of(context);
+  final sesion = deps.sesion;
   final conBarraLateral = Breakpoints.esAncho(
     context,
     Breakpoints.barraLateral,
   );
 
-  if (conBarraLateral) {
-    return _MarcoAncho(state: state, sesion: sesion, contenido: contenido);
-  }
+  // El menú cambia cuando se sabe si el usuario es administrador.
+  return ListenableBuilder(
+    listenable: deps.clientes,
+    builder: (context, _) {
+      final visibles = destinosVisibles(
+        esAdministrador: deps.clientes.esAdministrador == true,
+      );
+      if (conBarraLateral) {
+        return _MarcoAncho(
+          state: state,
+          sesion: sesion,
+          contenido: contenido,
+          destinosMenu: visibles,
+        );
+      }
 
-  return Scaffold(
-    appBar: barraSuperior(context, state, sesion),
-    body: contenido,
-    bottomNavigationBar: esDetalle(state)
-        ? null
-        : NavigationBar(
-            selectedIndex: indiceDestino(state),
-            onDestinationSelected: (i) => context.go(destinos[i].ruta),
-            destinations: [
-              for (final d in destinos)
-                NavigationDestination(
-                  icon: Icon(d.icono),
-                  selectedIcon: Icon(d.iconoActivo),
-                  label: d.etiqueta,
-                ),
-            ],
-          ),
+      return Scaffold(
+        appBar: barraSuperior(context, state, sesion),
+        body: contenido,
+        bottomNavigationBar: esDetalle(state)
+            ? null
+            : NavigationBar(
+                selectedIndex: indiceVisible(state, visibles),
+                onDestinationSelected: (i) => context.go(visibles[i].ruta),
+                destinations: [
+                  for (final d in visibles)
+                    NavigationDestination(
+                      icon: Icon(d.icono),
+                      selectedIcon: Icon(d.iconoActivo),
+                      label: d.etiqueta,
+                    ),
+                ],
+              ),
+      );
+    },
   );
 }
 
@@ -55,11 +69,13 @@ class _MarcoAncho extends StatefulWidget {
     required this.state,
     required this.sesion,
     required this.contenido,
+    required this.destinosMenu,
   });
 
   final GoRouterState state;
   final SesionController sesion;
   final Widget contenido;
+  final List<DestinoNavegacion> destinosMenu;
 
   @override
   State<_MarcoAncho> createState() => _MarcoAnchoState();
@@ -90,7 +106,11 @@ class _MarcoAnchoState extends State<_MarcoAncho> {
                   maintainSize: true,
                   child: Row(
                     children: [
-                      _BarraLateral(state: widget.state, sesion: widget.sesion),
+                      _BarraLateral(
+                        state: widget.state,
+                        sesion: widget.sesion,
+                        destinosMenu: widget.destinosMenu,
+                      ),
                       const VerticalDivider(width: 1),
                     ],
                   ),
@@ -102,9 +122,10 @@ class _MarcoAnchoState extends State<_MarcoAncho> {
             child: Column(
               children: [
                 _CabeceraContenido(
-                  destino: destinos[indiceDestino(widget.state)],
+                  destino: destinoActual(widget.state),
                   menuAbierto: _menuAbierto,
-                  alAlternarMenu: () => setState(() => _menuAbierto = !_menuAbierto),
+                  alAlternarMenu: () =>
+                      setState(() => _menuAbierto = !_menuAbierto),
                 ),
                 Expanded(child: widget.contenido),
               ],
@@ -165,7 +186,11 @@ class _CabeceraContenido extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(destino.etiqueta, overflow: TextOverflow.ellipsis, style: tema.titleLarge),
+                Text(
+                  destino.etiqueta,
+                  overflow: TextOverflow.ellipsis,
+                  style: tema.titleLarge,
+                ),
                 Text(
                   destino.descripcion,
                   overflow: TextOverflow.ellipsis,
@@ -174,6 +199,7 @@ class _CabeceraContenido extends StatelessWidget {
               ],
             ),
           ),
+          CampanaNotificaciones(activa: destino == destinoNotificaciones),
         ],
       ),
     );
@@ -181,17 +207,21 @@ class _CabeceraContenido extends StatelessWidget {
 }
 
 class _BarraLateral extends StatelessWidget {
-  const _BarraLateral({required this.state, required this.sesion});
+  const _BarraLateral({
+    required this.state,
+    required this.sesion,
+    required this.destinosMenu,
+  });
   final GoRouterState state;
   final SesionController sesion;
+  final List<DestinoNavegacion> destinosMenu;
 
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context).textTheme;
-    final activo = indiceDestino(state);
-    final datos = sesion.sesion;
-    final conNombre = datos?.nombreCompleto.isNotEmpty == true;
-    final nombre = conNombre ? datos!.nombreCompleto : (datos?.correo ?? '');
+    final activo = esNotificaciones(state)
+        ? -1
+        : indiceVisible(state, destinosMenu);
     return Container(
       width: 248,
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
@@ -223,60 +253,26 @@ class _BarraLateral extends StatelessWidget {
               ),
             ),
           ),
-          for (var i = 0; i < destinos.length; i++)
+          for (var i = 0; i < destinosMenu.length; i++)
             _ItemMenu(
-              destino: destinos[i],
+              destino: destinosMenu[i],
               activo: i == activo,
-              alTocar: () => context.go(destinos[i].ruta),
+              alTocar: () => context.go(destinosMenu[i].ruta),
             ),
           const Spacer(),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
+          // Rojo claro sobre fondo rojo translúcido: contrasta con el verde sin romper la paleta.
+          FilledButton.icon(
+            style: FilledButton.styleFrom(
+              foregroundColor: const Color(0xFFFFB4AB),
+              backgroundColor: const Color(0xFFE5484D).withValues(alpha: 0.18),
+              side: BorderSide(
+                color: const Color(0xFFFF8A80).withValues(alpha: 0.45),
+              ),
+              minimumSize: const Size.fromHeight(48),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Monograma(nombre: nombre, tamano: 36),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            nombre,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: tema.titleSmall?.copyWith(color: Colors.white),
-                          ),
-                          if (conNombre)
-                            Text(
-                              datos!.correo,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: tema.bodySmall?.copyWith(color: Colors.white70),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: const BorderSide(color: Colors.white24),
-                  ),
-                  onPressed: () => confirmarCierreDeSesion(context, sesion),
-                  icon: const Icon(Icons.logout, size: 18),
-                  label: const Text('Cerrar sesión'),
-                ),
-              ],
-            ),
+            onPressed: () => confirmarCierreDeSesion(context, sesion),
+            icon: const Icon(Icons.logout, size: 18),
+            label: const Text('Cerrar sesión'),
           ),
         ],
       ),
@@ -306,7 +302,9 @@ class _ItemMenu extends StatelessWidget {
         button: true,
         selected: activo,
         child: Material(
-          color: activo ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
+          color: activo
+              ? Colors.white.withValues(alpha: 0.14)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -327,7 +325,9 @@ class _ItemMenu extends StatelessWidget {
                   IconoEnRecuadro(
                     icono: activo ? destino.iconoActivo : destino.icono,
                     color: activo ? destino.color : claro,
-                    fondo: activo ? Colors.white : Colors.white.withValues(alpha: 0.10),
+                    fondo: activo
+                        ? Colors.white
+                        : Colors.white.withValues(alpha: 0.10),
                     tamano: 34,
                   ),
                   const SizedBox(width: 12),
@@ -337,7 +337,9 @@ class _ItemMenu extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: tema.bodyLarge?.copyWith(
                         fontWeight: activo ? FontWeight.w700 : FontWeight.w500,
-                        color: activo ? Colors.white : Colors.white.withValues(alpha: 0.82),
+                        color: activo
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.82),
                       ),
                     ),
                   ),

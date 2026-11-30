@@ -10,5 +10,6 @@ public record ClienteDisponibilidadRequest(
     @Pattern(regexp=FormatosCliente.CURP) String curp,
     @Pattern(regexp=FormatosCliente.RFC) String rfc,
     @Pattern(regexp="[0-9]{10}") String telefonoMovil,
+    @Pattern(regexp="[0-9]{10}") String telefonoAlternativo,
     @Email @Size(max=100) String correoElectronico
 ) { }

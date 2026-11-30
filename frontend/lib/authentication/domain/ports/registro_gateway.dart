@@ -7,6 +7,7 @@ abstract interface class RegistroGateway {
 
   /// Pregunta cuáles de los datos únicos ya pertenecen a otra cuenta. [datos]
   /// usa los nombres de la API (`curp`, `rfc`, `telefonoMovil`,
+  /// `telefonoAlternativo` —no debe ser el móvil de otra cuenta—,
   /// `correoElectronico`); devuelve los nombres de los repetidos.
   Future<List<String>> repetidos(Map<String, String> datos);
 }

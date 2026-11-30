@@ -31,9 +31,9 @@ class ClienteValidationTest {
              "fechaNacimiento":"1990-01-01","curp":"PERA900101MDFRZN01","rfc":"PERA900101AB1",
              "sexo":"Femenino","nacionalidad":"Argentina","estadoCivil":"Soltero",
              "correoElectronico":"ana@example.com","telefonoMovil":"0123456789",
-             "ocupacion":"Ingeniera","empresa":"Empresa","ingresoMensual":12000.50,
+             "ocupacion":"Ingeniería","empresa":"Empresa","ingresoMensual":12000.50,
              "domicilio":{"calle":"Reforma","numeroExterior":"10","colonia":"Centro",
-             "municipio":"Cuauhtemoc","estado":"Ciudad de Mexico","codigoPostal":"06000","pais":"Mexico"},
+             "municipio":"Cuauhtemoc","estado":"Ciudad de Mexico","codigoPostal":"06000","pais":"México"},
              "password":"Segura123!"}
             """);
     }
@@ -84,9 +84,54 @@ class ClienteValidationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(ints={2, 50})
+    @ValueSource(ints={3, 50})
     void aceptaLosLimitesInclusivosDeLongitudDelNombre(int longitud) throws Exception {
         var request = mapper.treeToValue(registro().put("primerNombre", "A".repeat(longitud)), ClienteRequest.class);
         assertTrue(validator.validate(request).isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"primerNombre,Al", "segundoNombre,Jo", "apellidoPaterno,Li", "apellidoMaterno,Li", "password,Segura#Clave2026", "password,Seg#1ab"})
+    void rechazaNombresYApellidosDe2CaracteresYPasswordsFueraDe8A12(String campo, String valor) throws Exception {
+        ObjectNode body = registro().put(campo, valor);
+        assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
+            .anyMatch(v -> v.getPropertyPath().toString().equals(campo)));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"calle,Ab", "colonia,Ab", "municipio,Ab", "estado,Ab"})
+    void textosDeDomicilioPidenDe3a100Caracteres(String campo, String valor) throws Exception {
+        ObjectNode body = registro();
+        ((ObjectNode) body.get("domicilio")).put(campo, valor);
+        assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
+            .anyMatch(v -> v.getPropertyPath().toString().equals("domicilio." + campo)));
+        ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(101));
+        assertFalse(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
+        ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(100));
+        assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"numeroExterior", "numeroInterior"})
+    void numerosDeDomicilioPidenDe1a10Caracteres(String campo) throws Exception {
+        ObjectNode body = registro();
+        ((ObjectNode) body.get("domicilio")).put(campo, "12345678901");
+        assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
+            .anyMatch(v -> v.getPropertyPath().toString().equals("domicilio." + campo)));
+        ((ObjectNode) body.get("domicilio")).put(campo, "1234567890");
+        assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
+    }
+
+    @Test void ocupacionEmpresaIngresoYDomicilioSonOpcionales() throws Exception {
+        ObjectNode body = registro();
+        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("empresa"); body.remove("ingresoMensual"); body.remove("domicilio");
+        assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
+    }
+
+    @Test void siSeCapturaElDomicilioDebeVenirCompleto() throws Exception {
+        ObjectNode body = registro();
+        ((ObjectNode) body.get("domicilio")).remove("municipio");
+        assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
+            .anyMatch(v -> v.getPropertyPath().toString().equals("domicilio.municipio")));
     }
 }

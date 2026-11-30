@@ -1,9 +1,16 @@
+import 'dart:async';
+import 'package:frontend/core/catalogos/catalogos.dart';
 import 'package:flutter/material.dart';
+import 'package:toastification/toastification.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/authentication/domain/entities/desafio_verificacion.dart';
+import 'package:frontend/authentication/domain/entities/evento_sesion.dart';
 import 'package:frontend/authentication/domain/entities/sesion.dart';
 import 'package:frontend/authentication/domain/ports/almacen_sesion.dart';
 import 'package:frontend/authentication/domain/ports/autenticacion_gateway.dart';
+import 'package:frontend/clientes/domain/entities/cliente_admin.dart';
+import 'package:frontend/clientes/domain/entities/filtros_cliente.dart';
+import 'package:frontend/clientes/domain/ports/clientes_repository.dart';
 import 'package:frontend/core/theme/app_theme.dart';
 import 'package:frontend/pagos/domain/entities/comprobante.dart';
 import 'package:frontend/pagos/domain/entities/compra_historial.dart';
@@ -27,12 +34,20 @@ Future<void> montar(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    MaterialApp(
-      key: UniqueKey(), // fuerza a reconstruir el estado si se monta dos veces
-      theme: AppTheme.light(),
-      home: Scaffold(body: hijo),
+    ToastificationWrapper(
+      child: MaterialApp(
+        key: UniqueKey(), // fuerza a reconstruir el estado si se monta dos veces
+        theme: AppTheme.light(),
+        home: Scaffold(body: hijo),
+      ),
     ),
   );
+}
+
+/// Deja pasar el tiempo de un toast abierto para que no quede un Timer pendiente.
+Future<void> drenarToasts(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 5));
+  await tester.pumpAndSettle();
 }
 
 const desafioPrueba = DesafioVerificacion(
@@ -78,7 +93,7 @@ class GatewayFalso implements AutenticacionGateway {
   Future<void> cerrarSesion() async => cierres++;
 
   @override
-  Stream<String> cierresDeSesion() => Stream<String>.multi((_) {});
+  Stream<EventoSesion> eventos() => Stream<EventoSesion>.multi((_) {});
 }
 
 class AlmacenFalso implements AlmacenSesion {
@@ -197,9 +212,15 @@ class PerfilFalso implements PerfilRepository {
   Perfil perfil;
   Object? errorObtener;
   Object? errorActualizar;
+  Object? errorPassword;
   final List<Map<String, Object?>> cambiosRecibidos = [];
-  Object? errorPin;
-  final List<({String cuenta, String? actual, String nuevo})> pinesRecibidos = [];
+  final List<(String, String)> passwordsRecibidas = [];
+
+  @override
+  Future<void> cambiarPassword({required String actual, required String nueva}) async {
+    passwordsRecibidas.add((actual, nueva));
+    if (errorPassword != null) throw errorPassword!; // ignore: only_throw_errors
+  }
 
   @override
   Future<Perfil> obtener() async {
@@ -207,15 +228,6 @@ class PerfilFalso implements PerfilRepository {
     return perfil;
   }
 
-  @override
-  Future<void> cambiarPin({
-    required String numeroCuenta,
-    String? pinActual,
-    required String pinNuevo,
-  }) async {
-    pinesRecibidos.add((cuenta: numeroCuenta, actual: pinActual, nuevo: pinNuevo));
-    if (errorPin != null) throw errorPin!; // ignore: only_throw_errors
-  }
 
   @override
   Future<Perfil> actualizar({
@@ -224,12 +236,17 @@ class PerfilFalso implements PerfilRepository {
   }) async {
     cambiosRecibidos.add(cambios);
     if (errorActualizar != null) throw errorActualizar!; // ignore: only_throw_errors
-    return perfil = perfilPrueba(empresa: cambios['empresa'] as String? ?? perfil.empresa);
+    return perfil = perfilPrueba(empresa: cambios['empresa'] as String? ?? perfil.empresa ?? 'Acme');
   }
 }
 
-Perfil perfilPrueba({String empresa = 'Acme', String? telefonoAlternativo}) => Perfil(
+Perfil perfilPrueba({
+  String empresa = 'Acme',
+  String? telefonoAlternativo,
+  String? segundoNombre,
+}) => Perfil(
   primerNombre: 'Ana',
+  segundoNombre: segundoNombre,
   apellidoPaterno: 'Pérez',
   apellidoMaterno: 'López',
   fechaNacimiento: DateTime(1995, 4, 12),
@@ -258,3 +275,121 @@ Perfil perfilPrueba({String empresa = 'Acme', String? telefonoAlternativo}) => P
     Cuenta(id: 2, numeroCuenta: '876543210987654321', saldo: 50, activa: false),
   ],
 );
+
+/// Clientes de prueba: [admin] decide si el usuario autenticado es administrador.
+class ClientesFalso implements ClientesRepository {
+  ClientesFalso({this.admin = false, List<ClienteAdmin>? clientes})
+    : clientes = clientes ?? [];
+  bool admin;
+  List<ClienteAdmin> clientes;
+  Object? errorRol;
+  Object? errorListar;
+  Object? errorCambiar;
+  Object? errorCuenta;
+  Completer<void>? esperaCuenta;
+  int listados = 0;
+  final List<FiltrosCliente> filtrosPedidos = [];
+  final List<({String rfc, bool activo})> cambios = [];
+  final List<({String numeroCuenta, bool activa})> cambiosCuentas = [];
+
+  @override
+  Future<bool> esAdministrador() async {
+    if (errorRol != null) throw errorRol!; // ignore: only_throw_errors
+    return admin;
+  }
+
+  @override
+  Future<List<ClienteAdmin>> listar({FiltrosCliente filtros = const FiltrosCliente()}) async {
+    listados++;
+    filtrosPedidos.add(filtros);
+    if (errorListar != null) throw errorListar!; // ignore: only_throw_errors
+    return List.of(clientes);
+  }
+
+  @override
+  Future<void> cambiarEstado({required String rfc, required bool activo}) async {
+    if (errorCambiar != null) throw errorCambiar!; // ignore: only_throw_errors
+    cambios.add((rfc: rfc, activo: activo));
+    clientes = [
+      for (final c in clientes)
+        c.perfil.rfc == rfc
+            ? ClienteAdmin(
+                id: c.id,
+                perfil: c.perfil,
+                activo: activo,
+                esAdministrador: c.esAdministrador,
+                fechaAlta: c.fechaAlta,
+              )
+            : c,
+    ];
+  }
+
+  @override
+  Future<void> cambiarEstadoCuenta({required String numeroCuenta, required bool activa}) async {
+    await esperaCuenta?.future;
+    if (errorCuenta != null) throw errorCuenta!; // ignore: only_throw_errors
+    cambiosCuentas.add((numeroCuenta: numeroCuenta, activa: activa));
+    clientes = [
+      for (final c in clientes)
+        c.perfil.cuentas.any((x) => x.numeroCuenta == numeroCuenta)
+            ? clientePrueba(
+                c.id,
+                c.perfil.primerNombre,
+                c.perfil.apellidoPaterno,
+                activo: c.activo,
+                cuentaActiva: activa,
+              )
+            : c,
+    ];
+  }
+}
+
+ClienteAdmin clientePrueba(
+  int id,
+  String nombre,
+  String apellido, {
+  bool activo = true,
+  bool? cuentaActiva,
+}) => ClienteAdmin(
+  id: id,
+  activo: activo,
+  fechaAlta: DateTime(2026, 1, 10),
+  perfil: Perfil(
+    primerNombre: nombre,
+    apellidoPaterno: apellido,
+    apellidoMaterno: 'Ruiz',
+    fechaNacimiento: DateTime(1990, 1, 1),
+    curp: 'CURP$id',
+    rfc: 'RFC$id',
+    sexo: 'Femenino',
+    nacionalidad: 'Mexicana',
+    correoElectronico: '${nombre.toLowerCase()}@example.com',
+    telefonoMovil: '5512345678',
+    cuentas: [
+      Cuenta(
+        id: id,
+        numeroCuenta: '00000000000000000$id',
+        saldo: 100,
+        activa: cuentaActiva ?? activo,
+      ),
+    ],
+  ),
+);
+
+/// Catálogos de prueba: unas pocas opciones de cada lista.
+class CatalogosFalso implements CatalogosRepository {
+  CatalogosFalso({this.falla = false});
+  final bool falla;
+  int consultas = 0;
+
+  @override
+  Future<Catalogos> obtener() async {
+    consultas++;
+    if (falla) throw Exception('sin red');
+    return const Catalogos(
+      paises: ['Argentina', 'Canadá', 'México'],
+      nacionalidades: ['Argentina', 'Canadiense', 'Mexicana'],
+      ocupaciones: ['Contabilidad', 'Estudiante', 'Ingeniería'],
+    );
+  }
+}

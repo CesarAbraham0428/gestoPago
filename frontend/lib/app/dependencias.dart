@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fetch_client/fetch_client.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/widgets.dart';
@@ -10,6 +12,11 @@ import '../authentication/domain/ports/registro_gateway.dart';
 import '../authentication/infraestructure/adapters/almacen_sesion_seguro.dart';
 import '../authentication/infraestructure/adapters/api_autenticacion_gateway.dart';
 import '../authentication/infraestructure/adapters/api_registro_gateway.dart';
+import '../core/catalogos/api_catalogos_repository.dart';
+import '../core/catalogos/catalogos.dart';
+import '../clientes/application/clientes_controller.dart';
+import '../clientes/domain/ports/clientes_repository.dart';
+import '../clientes/infraestructure/adapters/api_clientes_repository.dart';
 import '../core/config/app_config.dart';
 import '../core/network/api_client.dart';
 import '../pagos/application/historial_controller.dart';
@@ -18,6 +25,11 @@ import '../pagos/domain/ports/cuentas_repository.dart';
 import '../pagos/domain/ports/pagos_repository.dart';
 import '../pagos/infraestructure/adapters/api_cuentas_repository.dart';
 import '../pagos/infraestructure/adapters/api_pagos_repository.dart';
+import '../core/ui/notificaciones.dart';
+import '../notificaciones/application/notificaciones_controller.dart';
+import '../notificaciones/domain/entities/notificacion.dart';
+import '../notificaciones/domain/ports/notificaciones_repository.dart';
+import '../notificaciones/infraestructure/adapters/api_notificaciones_repository.dart';
 import '../perfil/application/perfil_controller.dart';
 import '../perfil/domain/ports/perfil_repository.dart';
 import '../perfil/infraestructure/adapters/api_perfil_repository.dart';
@@ -31,22 +43,28 @@ class Dependencias {
   Dependencias._({
     required this.sesion,
     required this.registro,
+    required this.catalogos,
     required this.catalogo,
     required this.historial,
     required this.cuentas,
     required this.pagos,
     required this.realizarCompra,
     required this.perfil,
+    required this.clientes,
+    required this.notificaciones,
   });
 
   final SesionController sesion;
   final RegistroGateway registro;
+  final CatalogosRepository catalogos;
   final CatalogoController catalogo;
   final HistorialController historial;
   final CuentasRepository cuentas;
   final PagosRepository pagos;
   final RealizarCompra realizarCompra;
   final PerfilController perfil;
+  final ClientesController clientes;
+  final NotificacionesController notificaciones;
 
   /// Construye el grafo con los adaptadores HTTP y de almacenamiento reales.
   /// Los parámetros opcionales permiten sustituir adaptadores en pruebas.
@@ -54,11 +72,14 @@ class Dependencias {
     String? apiBaseUrl,
     AutenticacionGateway? autenticacion,
     RegistroGateway? registroGateway,
+    CatalogosRepository? catalogosRepositorio,
     AlmacenSesion? almacenSesion,
     CatalogoRepository? catalogoRepositorio,
     PagosRepository? pagosRepositorio,
     CuentasRepository? cuentasRepositorio,
     PerfilRepository? perfilRepositorio,
+    ClientesRepository? clientesRepositorio,
+    NotificacionesRepository? notificacionesRepositorio,
     http.Client? clienteEventos,
   }) {
     late final SesionController sesion;
@@ -69,7 +90,9 @@ class Dependencias {
       // En web, `fetch` entrega el flujo de avisos por partes; XHR esperaría a que termine.
       clienteEventos:
           clienteEventos ??
-          (kIsWeb ? FetchClient(mode: RequestMode.cors) : null), // coverage:ignore-line
+          (kIsWeb
+              ? FetchClient(mode: RequestMode.cors)
+              : null), // coverage:ignore-line
     );
     sesion = SesionController(
       gateway: autenticacion ?? ApiAutenticacionGateway(api),
@@ -80,15 +103,34 @@ class Dependencias {
       catalogoRepositorio ?? ApiCatalogoRepository(api),
     );
     final historial = HistorialController(pagos);
-    final perfil = PerfilController(perfilRepositorio ?? ApiPerfilRepository(api));
+    final perfil = PerfilController(
+      perfilRepositorio ?? ApiPerfilRepository(api),
+    );
+    final clientes = ClientesController(
+      clientesRepositorio ?? ApiClientesRepository(api),
+    );
 
-    // Al cerrar sesión se descartan los datos del usuario anterior.
+    final notificaciones = NotificacionesController(
+      notificacionesRepositorio ?? ApiNotificacionesRepository(api),
+      eventos: sesion.eventos,
+    );
+    // Cada aviso en tiempo real también sale como toast; la bandeja lo conserva.
+    notificaciones.nuevas.listen(_mostrarToast);
+
+    // Al cerrar sesión se descartan los datos del usuario anterior; al abrirla se
+    // consulta su rol (menú de clientes) y se precarga el historial de compras.
     var estabaAutenticado = false;
     sesion.addListener(() {
       if (estabaAutenticado && !sesion.autenticado) {
         catalogo.limpiar();
         historial.limpiar();
         perfil.limpiar();
+        clientes.limpiar();
+        notificaciones.limpiar();
+      } else if (!estabaAutenticado && sesion.autenticado) {
+        unawaited(clientes.detectarRol());
+        // Las compras se piden al iniciar sesión para que "Mis compras" abra con datos.
+        unawaited(historial.recargar());
       }
       estabaAutenticado = sesion.autenticado;
     });
@@ -96,14 +138,29 @@ class Dependencias {
     return Dependencias._(
       sesion: sesion,
       registro: registroGateway ?? ApiRegistroGateway(api),
+      catalogos: catalogosRepositorio ?? ApiCatalogosRepository(api),
       catalogo: catalogo,
       historial: historial,
       cuentas: cuentasRepositorio ?? ApiCuentasRepository(api),
       pagos: pagos,
       realizarCompra: RealizarCompra(pagos),
       perfil: perfil,
+      clientes: clientes,
+      notificaciones: notificaciones,
     );
   }
+
+  static void _mostrarToast(Notificacion n) => switch (n.tipo) {
+    TipoNotificacion.pagoAprobado => Notificaciones.exito(
+      n.titulo,
+      detalle: n.mensaje,
+    ),
+    TipoNotificacion.pagoRechazado => Notificaciones.error(
+      n.titulo,
+      detalle: n.mensaje,
+    ),
+    _ => Notificaciones.info(n.titulo, detalle: n.mensaje),
+  };
 }
 
 /// Expone [Dependencias] al árbol de widgets.
@@ -117,7 +174,8 @@ class DependenciasScope extends InheritedWidget {
   final Dependencias dependencias;
 
   static Dependencias of(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<DependenciasScope>();
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<DependenciasScope>();
     assert(scope != null, 'Falta DependenciasScope sobre este widget.');
     return scope!.dependencias;
   }

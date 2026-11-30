@@ -26,7 +26,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-/** Rutas de los controladores que no tenían prueba: registro, baja, PIN e historial de pagos. */
+/** Rutas de los controladores que no tenían prueba: registro, baja e historial de pagos. */
 class ControladoresRutasTest {
 
     private static final String JSON = "application/json";
@@ -34,11 +34,11 @@ class ControladoresRutasTest {
             {"primerNombre":"Ana","segundoNombre":"Maria","apellidoPaterno":"Perez","apellidoMaterno":"Ruiz",
              "fechaNacimiento":"1990-01-01","curp":"PERA900101MDFRZN01","rfc":"PERA900101AB1",
              "sexo":"Femenino","nacionalidad":"Mexicana","estadoCivil":"Soltero",
-             "correoElectronico":"ana@example.com","telefonoMovil":"5512345678","ocupacion":"Ingeniera",
+             "correoElectronico":"ana@example.com","telefonoMovil":"5512345678","ocupacion":"Ingeniería",
              "empresa":"Empresa","ingresoMensual":12000,
              "domicilio":{"calle":"Reforma","numeroExterior":"10","colonia":"Centro","municipio":"Cuauhtemoc",
-                          "estado":"CDMX","codigoPostal":"06000","pais":"Mexico"},
-             "password":"Segura#Clave2026"}""";
+                          "estado":"CDMX","codigoPostal":"06000","pais":"México"},
+             "password":"Segura#2026"}""";
     private final UsernamePasswordAuthenticationToken usuario =
             new UsernamePasswordAuthenticationToken("7", null, List.of());
 
@@ -105,17 +105,16 @@ class ControladoresRutasTest {
     }
 
     @Test
-    void configurarPinPasaLosTresDatosYElUsuario() throws Exception {
-        CuentaService cuentas = mock(CuentaService.class);
+    void activarUsaLaIdentidadAutenticada() throws Exception {
+        ClienteService clientes = mock(ClienteService.class);
 
-        mvc(new CuentaController(cuentas))
-                .perform(put("/cuentas/pin").principal(usuario).contentType(JSON)
-                        .content("{\"numeroCuenta\":\"000000000000000001\",\"pinActual\":\"1234\","
-                                + "\"pinNuevo\":\"5678\"}"))
+        mvc(new ClienteController(clientes, mock(LimiteAutenticacionService.class)))
+                .perform(post("/clientes/activar").principal(usuario).contentType(JSON)
+                        .content("{\"rfc\":\"PERA900101AB1\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("mensaje").value("PIN de autorización actualizado"));
+                .andExpect(jsonPath("mensaje").value("Cliente activado"));
 
-        verify(cuentas).configurarPin("000000000000000001", "1234", "5678", 7);
+        verify(clientes).activar(any(), eq(7));
     }
 
     @Test

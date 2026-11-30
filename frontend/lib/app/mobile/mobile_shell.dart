@@ -14,53 +14,71 @@ Widget construirShellMovil(
   GoRouterState state,
   Widget contenido,
 ) {
-  final sesion = DependenciasScope.of(context).sesion;
+  final deps = DependenciasScope.of(context);
+  final sesion = deps.sesion;
   final ancho = Breakpoints.esAncho(context, Breakpoints.barraLateral);
 
-  return Scaffold(
-    appBar: barraSuperior(
-      context,
-      state,
-      sesion,
-      menu: MenuCuentaMovil(sesion: sesion),
-    ),
-    body: ancho
-        ? Row(
-            children: [
-              NavigationRail(
-                backgroundColor: AppColors.superficie,
-                selectedIndex: indiceDestino(state),
-                onDestinationSelected: (i) => context.go(destinos[i].ruta),
-                labelType: NavigationRailLabelType.all,
-                indicatorColor: AppColors.marcaTenue,
-                destinations: [
-                  for (final d in destinos)
-                    NavigationRailDestination(
-                      icon: Icon(d.icono),
-                      selectedIcon: Icon(d.iconoActivo),
-                      label: Text(d.etiqueta),
-                    ),
+  // El menú cambia cuando se sabe si el usuario es administrador.
+  return ListenableBuilder(
+    listenable: deps.clientes,
+    builder: (context, _) {
+      final visibles = destinosVisibles(
+        esAdministrador: deps.clientes.esAdministrador == true,
+      );
+      return Scaffold(
+        appBar: barraSuperior(
+          context,
+          state,
+          sesion,
+          menu: MenuCuentaMovil(sesion: sesion),
+        ),
+        body: ancho
+            ? Row(
+                children: [
+                  NavigationRail(
+                    backgroundColor: AppColors.superficie,
+                    selectedIndex: esNotificaciones(state)
+                        ? null
+                        : indiceVisible(state, visibles),
+                    onDestinationSelected: (i) => context.go(visibles[i].ruta),
+                    labelType: NavigationRailLabelType.all,
+                    indicatorColor: AppColors.marcaTenue,
+                    destinations: [
+                      for (final d in visibles)
+                        NavigationRailDestination(
+                          icon: Icon(d.icono),
+                          selectedIcon: Icon(d.iconoActivo),
+                          label: Text(d.etiqueta),
+                        ),
+                    ],
+                  ),
+                  const VerticalDivider(width: 1),
+                  Expanded(child: contenido),
                 ],
+              )
+            : contenido,
+        bottomNavigationBar: ancho || esDetalle(state)
+            ? null
+            : _BarraInferior(
+                destinosMenu: visibles,
+                seleccionado: indiceVisible(state, visibles),
+                alSeleccionar: (i) => context.go(visibles[i].ruta),
               ),
-              const VerticalDivider(width: 1),
-              Expanded(child: contenido),
-            ],
-          )
-        : contenido,
-    bottomNavigationBar: ancho || esDetalle(state)
-        ? null
-        : _BarraInferior(
-            seleccionado: indiceDestino(state),
-            alSeleccionar: (i) => context.go(destinos[i].ruta),
-          ),
+      );
+    },
   );
 }
 
 /// Barra inferior con un fondo verde muy leve, filete superior y etiquetas de
 /// una sola línea para que todas queden centradas bajo su icono.
 class _BarraInferior extends StatelessWidget {
-  const _BarraInferior({required this.seleccionado, required this.alSeleccionar});
+  const _BarraInferior({
+    required this.destinosMenu,
+    required this.seleccionado,
+    required this.alSeleccionar,
+  });
 
+  final List<DestinoNavegacion> destinosMenu;
   final int seleccionado;
   final ValueChanged<int> alSeleccionar;
 
@@ -69,7 +87,9 @@ class _BarraInferior extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final etiqueta = tema.textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w600);
+    final etiqueta = tema.textTheme.bodySmall!.copyWith(
+      fontWeight: FontWeight.w600,
+    );
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: _fondo,
@@ -102,7 +122,7 @@ class _BarraInferior extends StatelessWidget {
             selectedIndex: seleccionado,
             onDestinationSelected: alSeleccionar,
             destinations: [
-              for (final d in destinos)
+              for (final d in destinosMenu)
                 NavigationDestination(
                   icon: Icon(d.icono),
                   selectedIcon: Icon(d.iconoActivo),
@@ -117,12 +137,8 @@ class _BarraInferior extends StatelessWidget {
   }
 }
 
-String _iniciales(String nombre, String correo) {
-  final partes = nombre.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-  if (partes.length >= 2) return (partes[0][0] + partes[1][0]).toUpperCase();
-  if (partes.length == 1) return partes[0][0].toUpperCase();
-  return correo.isEmpty ? '?' : correo[0].toUpperCase();
-}
+String _inicial(String nombre) =>
+    nombre.isEmpty ? '?' : nombre[0].toUpperCase();
 
 class _Avatar extends StatelessWidget {
   const _Avatar({required this.iniciales, required this.tamano});
@@ -158,8 +174,8 @@ class _Avatar extends StatelessWidget {
   }
 }
 
-/// Botón de cuenta de la barra superior: avatar con las iniciales del usuario
-/// que abre una hoja inferior con sus datos y el cierre de sesión.
+/// Botón de cuenta de la barra superior: avatar con la inicial del primer nombre
+/// que abre una hoja inferior con ese nombre y el cierre de sesión.
 class MenuCuentaMovil extends StatelessWidget {
   const MenuCuentaMovil({super.key, required this.sesion});
   final SesionController sesion;
@@ -167,7 +183,7 @@ class MenuCuentaMovil extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final datos = sesion.sesion;
-    final iniciales = _iniciales(datos?.nombreCompleto ?? '', datos?.correo ?? '');
+    final iniciales = _inicial(datos?.nombreCorto ?? '');
     return Tooltip(
       message: 'Tu cuenta',
       child: InkResponse(
@@ -189,10 +205,7 @@ class MenuCuentaMovil extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _HojaCuenta(
-        nombre: sesion.sesion?.nombreCompleto ?? '',
-        correo: sesion.sesion?.correo ?? '',
-      ),
+      builder: (_) => _HojaCuenta(nombre: sesion.sesion?.nombreCorto ?? ''),
     );
     if (salir == true && context.mounted) {
       await confirmarCierreDeSesion(context, sesion);
@@ -201,9 +214,8 @@ class MenuCuentaMovil extends StatelessWidget {
 }
 
 class _HojaCuenta extends StatelessWidget {
-  const _HojaCuenta({required this.nombre, required this.correo});
+  const _HojaCuenta({required this.nombre});
   final String nombre;
-  final String correo;
 
   @override
   Widget build(BuildContext context) {
@@ -214,21 +226,13 @@ class _HojaCuenta extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _Avatar(iniciales: _iniciales(nombre, correo), tamano: 72),
+            _Avatar(iniciales: _inicial(nombre), tamano: 72),
             const SizedBox(height: 14),
             Text(
               nombre.isNotEmpty ? nombre : 'Tu cuenta',
               style: tema.titleLarge,
               textAlign: TextAlign.center,
             ),
-            if (correo.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                correo,
-                style: tema.bodyMedium?.copyWith(color: AppColors.tintaSuave),
-                textAlign: TextAlign.center,
-              ),
-            ],
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,

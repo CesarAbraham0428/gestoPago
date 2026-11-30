@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/catalogos/catalogos.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/ui/notificaciones.dart';
 import '../../../core/ui/ilustracion.dart';
-import '../../../core/ui/monograma.dart';
 import '../../../core/ui/tarjeta_debito.dart';
 import '../../../core/ui/widgets_estado.dart';
 import '../../../pagos/domain/entities/cuenta.dart';
 import '../../application/perfil_controller.dart';
 import '../../domain/entities/perfil.dart';
-import 'dialogo_pin.dart';
+import 'dialogo_password.dart';
 import 'formulario_perfil.dart';
 
 /// Carga el perfil al abrirse y muestra cargando / error / [construir].
@@ -26,7 +27,9 @@ class _ConPerfilState extends State<_ConPerfil> {
   @override
   void initState() {
     super.initState();
-    if (widget.controller.estado == EstadoPerfil.inicial) widget.controller.cargar();
+    if (widget.controller.estado == EstadoPerfil.inicial) {
+      widget.controller.cargar();
+    }
   }
 
   @override
@@ -77,8 +80,17 @@ class _Lienzo extends StatelessWidget {
 
 /// "Mi perfil": datos personales, contacto, empleo y domicilio, con edición.
 class PerfilPage extends StatefulWidget {
-  const PerfilPage({super.key, required this.controller});
+  const PerfilPage({
+    super.key,
+    required this.controller,
+    required this.catalogos,
+    this.alCambiarPassword,
+  });
   final PerfilController controller;
+  final CatalogosRepository catalogos;
+
+  /// Se invoca tras cambiar la contraseña: el servidor cierra la sesión.
+  final Future<void> Function()? alCambiarPassword;
 
   @override
   State<PerfilPage> createState() => _PerfilPageState();
@@ -86,6 +98,28 @@ class PerfilPage extends StatefulWidget {
 
 class _PerfilPageState extends State<PerfilPage> {
   bool _editando = false;
+  Catalogos _listas = const Catalogos();
+
+  @override
+  void initState() {
+    super.initState();
+    // Sin listas solo se ofrece el valor guardado; el servidor valida igual al guardar.
+    widget.catalogos.obtener().then((c) {
+      if (mounted) setState(() => _listas = c);
+    }, onError: (_) {});
+  }
+
+  Future<void> _cambiarPassword() async {
+    final cambiada = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => DialogoPassword(
+        alConfirmar: (actual, nueva) =>
+            widget.controller.cambiarPassword(actual: actual, nueva: nueva),
+      ),
+    );
+    if (cambiada == true) await widget.alCambiarPassword?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +131,7 @@ class _PerfilPageState extends State<PerfilPage> {
             children: [
               FormularioPerfil(
                 perfil: p,
+                catalogos: _listas,
                 guardando: widget.controller.guardando,
                 alCancelar: () => setState(() => _editando = false),
                 alGuardar: (editado) async {
@@ -104,8 +139,9 @@ class _PerfilPageState extends State<PerfilPage> {
                   if (!mounted) return error;
                   if (error == null) {
                     setState(() => _editando = false);
-                    ScaffoldMessenger.of(this.context).showSnackBar(
-                      const SnackBar(content: Text('Tus datos se guardaron.')),
+                    Notificaciones.exito(
+                      'Tus datos se guardaron.',
+                      detalle: 'Tu perfil ya está actualizado.',
                     );
                   }
                   return error;
@@ -115,12 +151,18 @@ class _PerfilPageState extends State<PerfilPage> {
           );
         }
         final d = p.domicilio;
+        void editar() => setState(() => _editando = true);
         return _Lienzo(
           children: [
             _Encabezado(
               perfil: p,
               accion: FilledButton.icon(
-                onPressed: () => setState(() => _editando = true),
+                // Sobre el banner verde el botón va en blanco.
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.marca,
+                ),
+                onPressed: editar,
                 icon: const Icon(Icons.edit_outlined, size: 18),
                 label: const Text('Editar perfil'),
               ),
@@ -131,8 +173,14 @@ class _PerfilPageState extends State<PerfilPage> {
               titulo: 'Datos personales',
               color: AppColors.indigo,
               fondo: AppColors.indigoTenue,
+              alAgregar: editar,
               datos: {
-                'Nombre completo': p.nombreCompleto,
+                'Primer nombre': p.primerNombre,
+                // Opcional y de solo lectura: sin dato, no se muestra el recuadro de "completar".
+                if (p.segundoNombre?.trim().isNotEmpty ?? false)
+                  'Segundo nombre': p.segundoNombre,
+                'Apellido paterno': p.apellidoPaterno,
+                'Apellido materno': p.apellidoMaterno,
                 'Fecha de nacimiento': formatoFecha(p.fechaNacimiento),
                 'Sexo': p.sexo,
                 'Estado civil': p.estadoCivil,
@@ -146,11 +194,12 @@ class _PerfilPageState extends State<PerfilPage> {
               titulo: 'Contacto',
               color: AppColors.turquesa,
               fondo: AppColors.turquesaTenue,
+              alAgregar: editar,
               datos: {
                 'Correo electrónico': p.correoElectronico,
                 'Teléfono móvil': formatoTelefono(p.telefonoMovil),
                 'Teléfono alternativo': p.telefonoAlternativo == null
-                    ? 'Sin registrar'
+                    ? null
                     : formatoTelefono(p.telefonoAlternativo!),
               },
             ),
@@ -159,10 +208,13 @@ class _PerfilPageState extends State<PerfilPage> {
               titulo: 'Empleo',
               color: AppColors.azul,
               fondo: AppColors.azulTenue,
+              alAgregar: editar,
               datos: {
                 'Ocupación': p.ocupacion,
                 'Empresa': p.empresa,
-                'Ingreso mensual': formatoMoneda(p.ingresoMensual),
+                'Ingreso mensual': p.ingresoMensual == null
+                    ? null
+                    : formatoMoneda(p.ingresoMensual!),
               },
             ),
             _Seccion(
@@ -170,14 +222,65 @@ class _PerfilPageState extends State<PerfilPage> {
               titulo: 'Domicilio',
               color: AppColors.ciruela,
               fondo: AppColors.ciruelaTenue,
+              alAgregar: editar,
               datos: {
-                'Calle y número': d.lineaCalle,
-                'Colonia': d.colonia,
-                'Código postal': d.codigoPostal,
-                'Municipio': d.municipio,
-                'Estado': d.estado,
-                'País': d.pais,
+                'Calle y número': d?.lineaCalle,
+                'Colonia': d?.colonia,
+                'Código postal': d?.codigoPostal,
+                'Municipio': d?.municipio,
+                'Estado': d?.estado,
+                'País': d?.pais,
               },
+            ),
+            _Tarjeta(
+              // En pantalla angosta el botón baja y ocupa todo el ancho.
+              child: LayoutBuilder(
+                builder: (context, caja) {
+                  final angosto = caja.maxWidth < 480;
+                  final tema = Theme.of(context).textTheme;
+                  final textos = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Contraseña', style: tema.titleMedium),
+                      Text(
+                        'Al cambiarla tendrás que iniciar sesión de nuevo.',
+                        style: tema.bodySmall?.copyWith(
+                          color: AppColors.tintaSuave,
+                        ),
+                      ),
+                    ],
+                  );
+                  final boton = OutlinedButton(
+                    onPressed: _cambiarPassword,
+                    child: const Text('Cambiar contraseña'),
+                  );
+                  final encabezado = Row(
+                    children: [
+                      const IconoEnRecuadro(
+                        icono: Icons.lock_outline,
+                        color: AppColors.coral,
+                        fondo: AppColors.coralTenue,
+                        tamano: 36,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: textos),
+                    ],
+                  );
+                  if (!angosto) {
+                    return Row(
+                      children: [
+                        Expanded(child: encabezado),
+                        const SizedBox(width: 12),
+                        boton,
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [encabezado, const SizedBox(height: 14), boton],
+                  );
+                },
+              ),
             ),
           ],
         );
@@ -191,24 +294,6 @@ class CuentasBancariasPage extends StatelessWidget {
   const CuentasBancariasPage({super.key, required this.controller});
   final PerfilController controller;
 
-  Future<void> _cambiarPin(BuildContext context, Cuenta cuenta) async {
-    final mensajes = ScaffoldMessenger.of(context);
-    final guardado = await showDialog<bool>(
-      context: context,
-      builder: (_) => DialogoCambiarPin(
-        numeroCuenta: cuenta.numeroCuenta,
-        alGuardar: (actual, nuevo) => controller.cambiarPin(
-          numeroCuenta: cuenta.numeroCuenta,
-          pinActual: actual,
-          pinNuevo: nuevo,
-        ),
-      ),
-    );
-    if (guardado == true) {
-      mensajes.showSnackBar(const SnackBar(content: Text('Tu PIN se actualizó.')));
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return _ConPerfil(
@@ -216,15 +301,24 @@ class CuentasBancariasPage extends StatelessWidget {
       construir: (context, p) {
         return _Lienzo(
           children: [
-            _Encabezado(
-              perfil: p,
-              accion: IconButton(
-                tooltip: 'Actualizar saldos',
-                onPressed: controller.cargar,
-                icon: const Icon(Icons.refresh),
+            Padding(
+              padding: const EdgeInsets.only(left: 4, bottom: 16),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      p.cuentas.length == 1 ? 'Tu cuenta' : 'Tus cuentas',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'Actualizar saldos',
+                    onPressed: controller.cargar,
+                    icon: const Icon(Icons.refresh),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 20),
             if (p.cuentas.isEmpty)
               const VistaMensaje(
                 icono: Icons.account_balance_outlined,
@@ -234,8 +328,7 @@ class CuentasBancariasPage extends StatelessWidget {
                 detalle: 'No tienes cuentas bancarias registradas.',
               )
             else ...[
-              for (final c in p.cuentas)
-                _TarjetaCuenta(cuenta: c, alCambiarPin: () => _cambiarPin(context, c)),
+              for (final c in p.cuentas) _TarjetaCuenta(cuenta: c),
             ],
           ],
         );
@@ -272,43 +365,113 @@ class _Encabezado extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context).textTheme;
-    final nombre = Text(perfil.nombreCompleto, style: tema.titleLarge);
-    final correo = Text(
-      perfil.correoElectronico,
-      style: tema.bodyMedium?.copyWith(color: AppColors.tintaSuave),
+    final nombre = perfil.primerNombre;
+    final inicial = nombre.isEmpty ? '?' : nombre[0].toUpperCase();
+    final avatar = Container(
+      width: 64,
+      height: 64,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: 0.16),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.55),
+          width: 2,
+        ),
+      ),
+      child: Text(
+        inicial,
+        style: tema.headlineMedium?.copyWith(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
     );
-    return _Tarjeta(
-      child: LayoutBuilder(
-        builder: (context, restricciones) {
-          // En pantallas angostas el nombre no cabe junto al botón: se apila y centra.
-          if (restricciones.maxWidth < 520) {
-            return Column(
-              children: [
-                Monograma(nombre: perfil.nombreCompleto, tamano: 72),
-                const SizedBox(height: 14),
-                DefaultTextStyle.merge(textAlign: TextAlign.center, child: nombre),
-                const SizedBox(height: 4),
-                DefaultTextStyle.merge(textAlign: TextAlign.center, child: correo),
-                const SizedBox(height: 18),
-                SizedBox(width: double.infinity, child: accion),
-              ],
-            );
-          }
-          return Row(
-            children: [
-              Monograma(nombre: perfil.nombreCompleto, tamano: 56),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [nombre, const SizedBox(height: 2), correo],
-                ),
-              ),
-              const SizedBox(width: 12),
-              accion,
-            ],
-          );
-        },
+    Widget textos(CrossAxisAlignment alineacion) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: alineacion,
+      children: [
+        Text('Hola,', style: tema.bodyMedium?.copyWith(color: Colors.white70)),
+        Text(
+          nombre,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: tema.headlineSmall?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [AppColors.marca, AppColors.bosque],
+          ),
+        ),
+        child: Stack(
+          children: [
+            // Círculos decorativos de fondo.
+            const Positioned(
+              right: -30,
+              top: -50,
+              child: _Circulo(diametro: 150, opacidad: 0.07),
+            ),
+            const Positioned(
+              right: 90,
+              bottom: -60,
+              child: _Circulo(diametro: 110, opacidad: 0.06),
+            ),
+            LayoutBuilder(
+              builder: (context, restricciones) {
+                // En pantallas angostas el nombre no cabe junto al botón: se apila y centra.
+                if (restricciones.maxWidth < 520) {
+                  return Column(
+                    children: [
+                      avatar,
+                      const SizedBox(height: 12),
+                      textos(CrossAxisAlignment.center),
+                      const SizedBox(height: 18),
+                      SizedBox(width: double.infinity, child: accion),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    avatar,
+                    const SizedBox(width: 18),
+                    Expanded(child: textos(CrossAxisAlignment.start)),
+                    const SizedBox(width: 12),
+                    accion,
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Circulo extends StatelessWidget {
+  const _Circulo({required this.diametro, required this.opacidad});
+  final double diametro;
+  final double opacidad;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: diametro,
+      height: diametro,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: opacidad),
       ),
     );
   }
@@ -322,12 +485,16 @@ class _Seccion extends StatelessWidget {
     required this.datos,
     required this.color,
     required this.fondo,
+    required this.alAgregar,
   });
+  final VoidCallback alAgregar;
   final IconData icono;
   final Color color;
   final Color fondo;
   final String titulo;
-  final Map<String, String> datos;
+
+  /// Un valor nulo o en blanco se muestra como campo pendiente.
+  final Map<String, String?> datos;
 
   @override
   Widget build(BuildContext context) {
@@ -339,7 +506,12 @@ class _Seccion extends StatelessWidget {
         children: [
           Row(
             children: [
-              IconoEnRecuadro(icono: icono, color: color, fondo: fondo, tamano: 36),
+              IconoEnRecuadro(
+                icono: icono,
+                color: color,
+                fondo: fondo,
+                tamano: 36,
+              ),
               const SizedBox(width: 12),
               Text(titulo, style: tema.titleMedium),
             ],
@@ -348,7 +520,8 @@ class _Seccion extends StatelessWidget {
           LayoutBuilder(
             builder: (context, restricciones) {
               final columnas = restricciones.maxWidth >= 560 ? 2 : 1;
-              final ancho = (restricciones.maxWidth - 24 * (columnas - 1)) / columnas;
+              final ancho =
+                  (restricciones.maxWidth - 24 * (columnas - 1)) / columnas;
               return Wrap(
                 spacing: 24,
                 runSpacing: 16,
@@ -361,10 +534,15 @@ class _Seccion extends StatelessWidget {
                         children: [
                           Text(
                             e.key,
-                            style: tema.bodySmall?.copyWith(color: AppColors.tintaSuave),
+                            style: tema.bodySmall?.copyWith(
+                              color: AppColors.tintaSuave,
+                            ),
                           ),
                           const SizedBox(height: 2),
-                          SelectableText(e.value, style: tema.bodyLarge),
+                          if (e.value == null || e.value!.trim().isEmpty)
+                            _CampoPendiente(alTocar: alAgregar)
+                          else
+                            SelectableText(e.value!, style: tema.bodyLarge),
                         ],
                       ),
                     ),
@@ -378,10 +556,38 @@ class _Seccion extends StatelessWidget {
   }
 }
 
+/// Marcador de un dato que el usuario no llenó: invita a completarlo.
+class _CampoPendiente extends StatelessWidget {
+  const _CampoPendiente({required this.alTocar});
+  final VoidCallback alTocar;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Sin registrar. Toca para completar',
+      child: Material(
+        color: AppColors.papel,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: const BorderSide(color: AppColors.linea),
+        ),
+        child: InkWell(
+          onTap: alTocar,
+          customBorder: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          // Solo el recuadro sombreado; la etiqueta de Semantics sigue avisando a lectores de pantalla.
+          child: const SizedBox(height: 40, width: double.infinity),
+        ),
+      ),
+    );
+  }
+}
+
 class _TarjetaCuenta extends StatelessWidget {
-  const _TarjetaCuenta({required this.cuenta, required this.alCambiarPin});
+  const _TarjetaCuenta({required this.cuenta});
   final Cuenta cuenta;
-  final VoidCallback alCambiarPin;
 
   @override
   Widget build(BuildContext context) {
@@ -393,7 +599,10 @@ class _TarjetaCuenta extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text('Cuenta ${cuentaEnmascarada(cuenta.numeroCuenta)}', style: tema.titleMedium),
+                child: Text(
+                  'Cuenta ${cuentaEnmascarada(cuenta.numeroCuenta)}',
+                  style: tema.titleMedium,
+                ),
               ),
               EtiquetaEstado(
                 texto: cuenta.activa ? 'Activa' : 'Inactiva',
@@ -406,24 +615,6 @@ class _TarjetaCuenta extends StatelessWidget {
             numeroCuenta: cuenta.numeroCuenta,
             saldo: cuenta.saldo,
             activa: cuenta.activa,
-          ),
-          const Divider(height: 32, color: AppColors.lineaSuave),
-          Row(
-            children: [
-              const Icon(Icons.lock_outline, size: 18, color: AppColors.tintaSuave),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'PIN de autorización · ••••••',
-                  style: tema.bodyMedium?.copyWith(color: AppColors.tintaSuave),
-                ),
-              ),
-              TextButton.icon(
-                onPressed: alCambiarPin,
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                label: const Text('Cambiar PIN'),
-              ),
-            ],
           ),
         ],
       ),

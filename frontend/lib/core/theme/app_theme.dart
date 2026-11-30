@@ -26,45 +26,60 @@ class AppTheme {
   static const radio = 8.0;
 
   static ThemeData light() {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: AppColors.marca,
-      brightness: Brightness.light,
-    ).copyWith(
-      primary: AppColors.marca,
-      onPrimary: Colors.white,
-      primaryContainer: AppColors.marcaTenue,
-      onPrimaryContainer: AppColors.marcaOscura,
-      surface: AppColors.superficie,
-      onSurface: AppColors.tinta,
-      onSurfaceVariant: AppColors.tintaSuave,
-      outline: AppColors.linea,
-      outlineVariant: AppColors.lineaSuave,
-      error: AppColors.rechazo,
-      onError: Colors.white,
-      errorContainer: AppColors.rechazoFondo,
-      onErrorContainer: AppColors.rechazo,
-    );
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: AppColors.marca,
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: AppColors.marca,
+          onPrimary: Colors.white,
+          primaryContainer: AppColors.marcaTenue,
+          onPrimaryContainer: AppColors.marcaOscura,
+          surface: AppColors.superficie,
+          onSurface: AppColors.tinta,
+          onSurfaceVariant: AppColors.tintaSuave,
+          outline: AppColors.linea,
+          outlineVariant: AppColors.lineaSuave,
+          error: AppColors.rechazo,
+          onError: Colors.white,
+          errorContainer: AppColors.rechazoFondo,
+          onErrorContainer: AppColors.rechazo,
+        );
 
     final base = ThemeData(brightness: Brightness.light, colorScheme: scheme);
-    TextStyle fuente(double size, FontWeight peso,
-            {double? height, double? spacing, Color color = AppColors.tinta}) =>
-        GoogleFonts.schibstedGrotesk(
-          fontSize: size,
-          fontWeight: peso,
-          height: height,
-          letterSpacing: spacing,
-          color: color,
-        );
+    TextStyle fuente(
+      double size,
+      FontWeight peso, {
+      double? height,
+      double? spacing,
+      Color color = AppColors.tinta,
+    }) => GoogleFonts.schibstedGrotesk(
+      fontSize: size,
+      fontWeight: peso,
+      height: height,
+      letterSpacing: spacing,
+      color: color,
+    );
 
     final textTheme = GoogleFonts.schibstedGroteskTextTheme(base.textTheme)
         .apply(bodyColor: AppColors.tinta, displayColor: AppColors.tinta)
         .copyWith(
-          headlineMedium: fuente(28, FontWeight.w700, height: 1.15, spacing: -0.4),
+          headlineMedium: fuente(
+            28,
+            FontWeight.w700,
+            height: 1.15,
+            spacing: -0.4,
+          ),
           titleLarge: fuente(20, FontWeight.w700, height: 1.25, spacing: -0.2),
           titleMedium: fuente(16, FontWeight.w600, height: 1.3),
           bodyLarge: fuente(16, FontWeight.w400, height: 1.45),
           bodyMedium: fuente(15, FontWeight.w400, height: 1.45),
-          bodySmall: fuente(13, FontWeight.w400, height: 1.4, color: AppColors.tintaSuave),
+          bodySmall: fuente(
+            13,
+            FontWeight.w400,
+            height: 1.4,
+            color: AppColors.tintaSuave,
+          ),
           labelLarge: fuente(15, FontWeight.w600),
         );
 
@@ -74,7 +89,9 @@ class AppTheme {
           borderSide: BorderSide(color: color, width: ancho),
         );
 
-    final forma = RoundedRectangleBorder(borderRadius: BorderRadius.circular(radio));
+    final forma = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(radio),
+    );
 
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.papel,
@@ -109,7 +126,10 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.superficie,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
         border: borde(AppColors.linea),
         enabledBorder: borde(AppColors.linea),
         focusedBorder: borde(AppColors.marca, 2),

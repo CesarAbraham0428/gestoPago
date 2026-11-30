@@ -35,10 +35,14 @@ class _HistorialPageState extends State<HistorialPage> {
   @override
   void initState() {
     super.initState();
-    // Siempre se vuelve a consultar al entrar: un pago rechazado o pendiente no pasa por la compra.
+    // Siempre se vuelve a consultar al entrar (un pago rechazado o pendiente no pasa por la compra),
+    // pero en segundo plano: si ya hay compras cargadas se ven al instante.
     // Tras el primer cuadro: notificar durante el build rompería a los demás oyentes del controlador.
+    // El detalle apilado sobre una lista ya cargada no vuelve a consultar: la lista de abajo ya lo hizo.
+    final ref = widget.referenciaSeleccionada;
+    if (ref != null && widget.controller.porReferencia(ref) != null) return;
     WidgetsBinding.instance.addPostFrameCallback(
-      (_) => widget.controller.recargar(),
+      (_) => widget.controller.recargar(silencioso: true),
     );
   }
 
@@ -64,33 +68,39 @@ class _HistorialPageState extends State<HistorialPage> {
           alSeleccionar: widget.alSeleccionar,
         );
         if (!ancho) return lista;
-        return Row(
-          children: [
-            SizedBox(width: 420, child: lista),
-            const VerticalDivider(width: 1),
-            Expanded(
-              child: seleccion == null
-                  ? const VistaMensaje(
-                      icono: Icons.receipt_long_outlined,
-                      color: AppColors.azul,
-                      fondo: AppColors.azulTenue,
-                      titulo: 'Elige una compra',
-                      detalle: 'Aquí verás su recibo completo.',
-                    )
-                  : SingleChildScrollView(
-                      padding: const EdgeInsets.all(32),
-                      child: Align(
-                        alignment: Alignment.topCenter,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 520),
-                          child: Recibo(
-                            datos: DatosRecibo.deHistorial(seleccion),
+        // La lista crece con la pantalla (45 %, entre 440 y 600) sin quitarle al recibo sus 520 de ancho.
+        return LayoutBuilder(
+          builder: (context, caja) => Row(
+            children: [
+              SizedBox(
+                width: (caja.maxWidth * 0.45).clamp(440.0, 600.0),
+                child: lista,
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: seleccion == null
+                    ? const VistaMensaje(
+                        icono: Icons.receipt_long_outlined,
+                        color: AppColors.azul,
+                        fondo: AppColors.azulTenue,
+                        titulo: 'Elige una compra',
+                        detalle: 'Aquí verás su recibo completo.',
+                      )
+                    : SingleChildScrollView(
+                        padding: const EdgeInsets.all(24),
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 520),
+                            child: Recibo(
+                              datos: DatosRecibo.deHistorial(seleccion),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-            ),
-          ],
+              ),
+            ],
+          ),
         );
       },
     );
@@ -150,6 +160,7 @@ class _Lista extends StatelessWidget {
           Expanded(
             child: _Resultado(
               controller: controller,
+              seleccionada: seleccionada,
               alSeleccionar: alSeleccionar,
             ),
           )
@@ -195,12 +206,12 @@ class _BuscadorState extends State<_Buscador> {
   Widget build(BuildContext context) {
     final activa = widget.controller.busquedaActiva;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
       child: Row(
         children: [
           Expanded(child: _campo(activa)),
-          const SizedBox(width: 4),
-          IconButton(
+          const SizedBox(width: 8),
+          IconButton.filledTonal(
             tooltip: 'Actualizar pagos',
             icon: const Icon(Icons.refresh),
             onPressed: widget.controller.estado == EstadoHistorial.cargando
@@ -252,7 +263,7 @@ class _Filtros extends StatelessWidget {
   static const _etiquetas = {
     FiltroPagos.todos: 'Todos',
     FiltroPagos.aprobados: 'Aprobados',
-    FiltroPagos.enProceso: 'En proceso',
+    FiltroPagos.enProceso: 'Pendientes',
     FiltroPagos.rechazados: 'Rechazados',
   };
 
@@ -260,11 +271,12 @@ class _Filtros extends StatelessWidget {
   Widget build(BuildContext context) {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: Row(
         children: [
           for (final f in FiltroPagos.values) ...[
             ChoiceChip(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
               label: Text(_etiquetas[f]!),
               selected: controller.filtro == f,
               onSelected: (_) => controller.filtrar(f),
@@ -277,10 +289,15 @@ class _Filtros extends StatelessWidget {
   }
 }
 
-/// Respuesta de la consulta por UPC: estado, mensaje del servicio y datos.
+/// Respuesta de la búsqueda por UPC: solo la tarjeta de ese pago; al tocarla se abre su recibo.
 class _Resultado extends StatelessWidget {
-  const _Resultado({required this.controller, required this.alSeleccionar});
+  const _Resultado({
+    required this.controller,
+    required this.seleccionada,
+    required this.alSeleccionar,
+  });
   final HistorialController controller;
+  final String? seleccionada;
   final ValueChanged<String> alSeleccionar;
 
   @override
@@ -298,57 +315,21 @@ class _Resultado extends StatelessWidget {
         detalle: error,
       );
     }
-    final r = controller.resultado!;
-    final visual = estadoVisual(r.categoria);
-    final enLista = controller.porReferencia(r.upc);
+    final compra = controller.resultado!;
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: _margenLista,
       children: [
-        AvisoEstado(
-          tono: visual.tono,
-          icono: visual.icono,
-          titulo: visual.texto,
-          texto: r.mensaje,
+        _FilaCompra(
+          compra: compra,
+          seleccionada: compra.upc == seleccionada,
+          alTocar: () => alSeleccionar(compra.upc),
         ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          decoration: BoxDecoration(
-            color: AppColors.superficie,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppColors.lineaSuave),
-          ),
-          child: Column(
-            children: [
-              FilaDato(etiqueta: 'UPC', valor: r.upc),
-              if (r.monto != null)
-                FilaDato(etiqueta: 'Importe', valor: formatoMoneda(r.monto!)),
-              if (r.comision != null && r.comision! > 0)
-                FilaDato(
-                  etiqueta: 'Comisión',
-                  valor: formatoMoneda(r.comision!),
-                ),
-              if (r.referencia != null)
-                FilaDato(etiqueta: 'Referencia de pago', valor: r.referencia!),
-              if (r.idTx != null)
-                FilaDato(etiqueta: 'Transacción', valor: '${r.idTx}'),
-              if (r.numAutorizacion != null)
-                FilaDato(etiqueta: 'Autorización', valor: r.numAutorizacion!),
-            ],
-          ),
-        ),
-        if (enLista != null) ...[
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: () => alSeleccionar(enLista.upc),
-            icon: const Icon(Icons.receipt_long_outlined, size: 18),
-            label: const Text('Ver recibo'),
-          ),
-        ],
       ],
     );
   }
 }
+
+const _margenLista = EdgeInsets.fromLTRB(16, 4, 16, 16);
 
 class _Contenido extends StatelessWidget {
   const _Contenido({
@@ -400,6 +381,7 @@ class _Contenido extends StatelessWidget {
     return RefreshIndicator(
       onRefresh: controller.recargar,
       child: ListView.builder(
+        padding: _margenLista,
         physics: const AlwaysScrollableScrollPhysics(),
         itemCount: compras.length + (controller.hayMas ? 1 : 0),
         itemBuilder: (context, i) {
@@ -466,66 +448,94 @@ class _FilaCompra extends StatelessWidget {
   Widget build(BuildContext context) {
     final tema = Theme.of(context).textTheme;
     final visual = estadoVisual(compra.categoria);
+    final rechazado = compra.categoria == CategoriaPago.rechazado;
     return Semantics(
       button: true,
       selected: seleccionada,
-      child: InkWell(
-        onTap: alTocar,
-        child: Container(
-          decoration: BoxDecoration(
-            color: seleccionada ? AppColors.marcaTenue : AppColors.superficie,
-            border: const Border(
-              bottom: BorderSide(color: AppColors.lineaSuave),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child: Material(
+          color: seleccionada ? AppColors.marcaTenue : AppColors.superficie,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(
+              color: seleccionada ? AppColors.marca : AppColors.lineaSuave,
+              width: seleccionada ? 1.5 : 1,
             ),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Monograma(nombre: compra.servicio ?? compra.titulo, tamano: 40),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      compra.titulo,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tema.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: alTocar,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: AppColors.superficie,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: AppColors.lineaSuave),
                     ),
-                    const SizedBox(height: 2),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
+                    child: Monograma(
+                      nombre: compra.servicio ?? compra.titulo,
+                      idServicio: compra.idServicio,
+                      tamano: 48,
+                    ),
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          formatoFechaHora(compra.fecha),
-                          style: tema.bodySmall,
+                          compra.titulo,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tema.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                        EtiquetaEstado(
-                          texto: visual.texto,
-                          tono: visual.tono,
-                          icono: visual.icono,
+                        const SizedBox(height: 4),
+                        Text(
+                          formatoFechaHora(compra.fecha),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tema.bodySmall?.copyWith(
+                            color: AppColors.tintaSuave,
+                          ),
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 12),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        formatoMoneda(compra.total),
+                        style: tema.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: cifrasTabulares,
+                          color: rechazado
+                              ? AppColors.tintaSuave
+                              : AppColors.tinta,
+                          decoration: rechazado
+                              ? TextDecoration.lineThrough
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      EtiquetaEstado(
+                        texto: visual.texto,
+                        tono: visual.tono,
+                        icono: visual.icono,
+                      ),
+                    ],
+                  ),
+                ],
               ),
-              const SizedBox(width: 12),
-              Text(
-                formatoMoneda(compra.total),
-                style: tema.titleMedium?.copyWith(
-                  fontFeatures: cifrasTabulares,
-                  decoration: compra.categoria == CategoriaPago.rechazado
-                      ? TextDecoration.lineThrough
-                      : null,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),
