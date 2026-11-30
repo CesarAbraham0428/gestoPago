@@ -87,7 +87,9 @@ class _BarraInferior extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context);
-    final etiqueta = tema.textTheme.bodySmall!.copyWith(fontWeight: FontWeight.w600);
+    final etiqueta = tema.textTheme.bodySmall!.copyWith(
+      fontWeight: FontWeight.w600,
+    );
     return DecoratedBox(
       decoration: const BoxDecoration(
         color: _fondo,
@@ -135,12 +137,8 @@ class _BarraInferior extends StatelessWidget {
   }
 }
 
-String _iniciales(String nombre, String correo) {
-  final partes = nombre.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
-  if (partes.length >= 2) return (partes[0][0] + partes[1][0]).toUpperCase();
-  if (partes.length == 1) return partes[0][0].toUpperCase();
-  return correo.isEmpty ? '?' : correo[0].toUpperCase();
-}
+String _inicial(String nombre) =>
+    nombre.isEmpty ? '?' : nombre[0].toUpperCase();
 
 class _Avatar extends StatelessWidget {
   const _Avatar({required this.iniciales, required this.tamano});
@@ -176,8 +174,8 @@ class _Avatar extends StatelessWidget {
   }
 }
 
-/// Botón de cuenta de la barra superior: avatar con las iniciales del usuario
-/// que abre una hoja inferior con sus datos y el cierre de sesión.
+/// Botón de cuenta de la barra superior: avatar con la inicial del primer nombre
+/// que abre una hoja inferior con ese nombre y el cierre de sesión.
 class MenuCuentaMovil extends StatelessWidget {
   const MenuCuentaMovil({super.key, required this.sesion});
   final SesionController sesion;
@@ -185,7 +183,7 @@ class MenuCuentaMovil extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final datos = sesion.sesion;
-    final iniciales = _iniciales(datos?.nombreCompleto ?? '', datos?.correo ?? '');
+    final iniciales = _inicial(datos?.nombreCorto ?? '');
     return Tooltip(
       message: 'Tu cuenta',
       child: InkResponse(
@@ -207,10 +205,7 @@ class MenuCuentaMovil extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) => _HojaCuenta(
-        nombre: sesion.sesion?.nombreCompleto ?? '',
-        correo: sesion.sesion?.correo ?? '',
-      ),
+      builder: (_) => _HojaCuenta(nombre: sesion.sesion?.nombreCorto ?? ''),
     );
     if (salir == true && context.mounted) {
       await confirmarCierreDeSesion(context, sesion);
@@ -219,9 +214,8 @@ class MenuCuentaMovil extends StatelessWidget {
 }
 
 class _HojaCuenta extends StatelessWidget {
-  const _HojaCuenta({required this.nombre, required this.correo});
+  const _HojaCuenta({required this.nombre});
   final String nombre;
-  final String correo;
 
   @override
   Widget build(BuildContext context) {
@@ -232,21 +226,13 @@ class _HojaCuenta extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _Avatar(iniciales: _iniciales(nombre, correo), tamano: 72),
+            _Avatar(iniciales: _inicial(nombre), tamano: 72),
             const SizedBox(height: 14),
             Text(
               nombre.isNotEmpty ? nombre : 'Tu cuenta',
               style: tema.titleLarge,
               textAlign: TextAlign.center,
             ),
-            if (correo.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                correo,
-                style: tema.bodyMedium?.copyWith(color: AppColors.tintaSuave),
-                textAlign: TextAlign.center,
-              ),
-            ],
             const SizedBox(height: 20),
             SizedBox(
               width: double.infinity,

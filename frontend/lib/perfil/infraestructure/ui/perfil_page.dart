@@ -233,35 +233,53 @@ class _PerfilPageState extends State<PerfilPage> {
               },
             ),
             _Tarjeta(
-              child: Row(
-                children: [
-                  const IconoEnRecuadro(
-                    icono: Icons.lock_outline,
-                    color: AppColors.coral,
-                    fondo: AppColors.coralTenue,
-                    tamano: 36,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Contraseña', style: Theme.of(context).textTheme.titleMedium),
-                        Text(
-                          'Al cambiarla tendrás que iniciar sesión de nuevo.',
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.tintaSuave,
-                          ),
+              // En pantalla angosta el botón baja y ocupa todo el ancho.
+              child: LayoutBuilder(
+                builder: (context, caja) {
+                  final angosto = caja.maxWidth < 480;
+                  final tema = Theme.of(context).textTheme;
+                  final textos = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Contraseña', style: tema.titleMedium),
+                      Text(
+                        'Al cambiarla tendrás que iniciar sesión de nuevo.',
+                        style: tema.bodySmall?.copyWith(
+                          color: AppColors.tintaSuave,
                         ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  OutlinedButton(
+                      ),
+                    ],
+                  );
+                  final boton = OutlinedButton(
                     onPressed: _cambiarPassword,
                     child: const Text('Cambiar contraseña'),
-                  ),
-                ],
+                  );
+                  final encabezado = Row(
+                    children: [
+                      const IconoEnRecuadro(
+                        icono: Icons.lock_outline,
+                        color: AppColors.coral,
+                        fondo: AppColors.coralTenue,
+                        tamano: 36,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(child: textos),
+                    ],
+                  );
+                  if (!angosto) {
+                    return Row(
+                      children: [
+                        Expanded(child: encabezado),
+                        const SizedBox(width: 12),
+                        boton,
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [encabezado, const SizedBox(height: 14), boton],
+                  );
+                },
               ),
             ),
           ],
@@ -356,7 +374,10 @@ class _Encabezado extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: Colors.white.withValues(alpha: 0.16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.55), width: 2),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.55),
+          width: 2,
+        ),
       ),
       child: Text(
         inicial,
@@ -370,10 +391,7 @@ class _Encabezado extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: alineacion,
       children: [
-        Text(
-          'Hola,',
-          style: tema.bodyMedium?.copyWith(color: Colors.white70),
-        ),
+        Text('Hola,', style: tema.bodyMedium?.copyWith(color: Colors.white70)),
         Text(
           nombre,
           maxLines: 1,
