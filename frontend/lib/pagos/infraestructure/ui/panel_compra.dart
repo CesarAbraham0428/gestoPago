@@ -7,6 +7,8 @@ import '../../../core/error/app_exception.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../authentication/domain/validadores_credenciales.dart';
+import '../../../core/ui/campo_codigo.dart';
 import '../../../core/ui/ilustracion.dart';
 import '../../../core/ui/tarjeta_debito.dart';
 import '../../../core/ui/widgets_estado.dart';
@@ -23,7 +25,7 @@ import 'recibo.dart';
 
 enum _Fase { formulario, enviando, resultado }
 
-/// Flujo de compra de un producto: formulario, confirmación con PIN, envío y
+/// Flujo de compra de un producto: formulario, confirmación con el código de la app autenticadora, envío y
 /// resultado. Cada desenlace (exitosa, rechazada, pendiente, error de
 /// comunicación) tiene su propia presentación.
 class PanelCompra extends StatefulWidget {
@@ -63,16 +65,19 @@ class _PanelCompraState extends State<PanelCompra> {
   _Fase _fase = _Fase.formulario;
   ResultadoCompra? _resultado;
   SolicitudCompra? _solicitud;
-  String? _errorSaldo;
 
   Producto get _p => widget.producto;
-  bool get _pideCelular => _p.tipoCompra == TipoCompra.recarga && !_p.esCanjeable;
+  bool get _pideCelular =>
+      _p.tipoCompra == TipoCompra.recarga && !_p.esCanjeable;
   bool get _pideServicio => _p.tipoCompra == TipoCompra.pagoServicio;
 
   @override
   void initState() {
     super.initState();
-    _monto.addListener(() => setState(() => _errorSaldo = null));
+    // El botón de compra depende de que todos los datos sean válidos.
+    for (final c in [_telefono, _referencia, _monto]) {
+      c.addListener(() => setState(() {}));
+    }
     _cargarCuentas();
   }
 
@@ -115,18 +120,35 @@ class _PanelCompraState extends State<PanelCompra> {
     }
   }
 
-  /// El servidor bloquea los pagos de la cuenta tras varios PIN incorrectos.
+  /// El servidor bloquea los pagos de la cuenta tras varios códigos incorrectos.
   DateTime? get _pinBloqueadoHasta {
     final c = _cuenta;
-    return c != null && c.bloqueoRestante() != null ? c.pinBloqueadoHasta : null;
+    return c != null && c.bloqueoRestante() != null
+        ? c.pinBloqueadoHasta
+        : null;
   }
 
-  double? get _montoIngresado =>
-      _p.montoFijo ?? parseMonto(_monto.text);
+  double? get _montoIngresado => _p.montoFijo ?? parseMonto(_monto.text);
 
   double? get _total {
     final monto = _montoIngresado;
     return monto == null ? null : monto + _p.comision;
+  }
+
+  /// Datos que pide este producto, con las mismas reglas que muestran los campos.
+  bool get _datosValidos =>
+      _montoIngresado != null &&
+      (!_pideCelular || ValidadoresCompra.telefono(_telefono.text) == null) &&
+      (!_pideServicio ||
+          (ValidadoresCompra.referencia(_referencia.text) == null &&
+              ValidadoresCompra.monto(_monto.text) == null));
+
+  /// Mensaje si la cuenta elegida no alcanza para el total; null si alcanza o aún no hay total.
+  String? get _errorSaldo {
+    final cuenta = _cuenta;
+    final total = _total;
+    if (cuenta == null || total == null || cuenta.saldo >= total) return null;
+    return 'Tu saldo es ${formatoMoneda(cuenta.saldo)} y esta compra cuesta ${formatoMoneda(total)}.';
   }
 
   Future<void> _revisar() async {
@@ -135,13 +157,8 @@ class _PanelCompraState extends State<PanelCompra> {
     final cuenta = _cuenta;
     final monto = _montoIngresado;
     if (cuenta == null || monto == null) return;
-    final total = monto + _p.comision;
-    if (cuenta.saldo < total) {
-      setState(() => _errorSaldo =
-          'Tu saldo es ${formatoMoneda(cuenta.saldo)} y esta compra cuesta ${formatoMoneda(total)}.');
-      return;
-    }
-    final pin = await showDialog<String>(
+    if (_errorSaldo != null) return;
+    final codigo = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _DialogoConfirmacion(
@@ -152,13 +169,13 @@ class _PanelCompraState extends State<PanelCompra> {
         referencia: _pideServicio ? _referencia.text.trim() : null,
       ),
     );
-    if (pin == null || !mounted) return;
+    if (codigo == null || !mounted) return;
 
     final solicitud = SolicitudCompra(
       producto: _p,
       numeroCuenta: cuenta.numeroCuenta,
       monto: monto,
-      pin: pin,
+      codigoOtp: codigo,
       telefono: _pideCelular ? _telefono.text.trim() : null,
       referencia: _pideServicio ? _referencia.text.trim() : null,
     );
@@ -167,7 +184,7 @@ class _PanelCompraState extends State<PanelCompra> {
       _solicitud = solicitud;
     });
     final resultado = await widget.realizarCompra.ejecutar(solicitud);
-    // Un PIN incorrecto pudo bloquear la cuenta: se consulta antes de mostrar el resultado.
+    // Un código incorrecto pudo bloquear la cuenta: se consulta antes de mostrar el resultado.
     if (resultado is CompraRechazada) await _cargarCuentas(silencioso: true);
     if (!mounted) return;
     setState(() {
@@ -226,26 +243,28 @@ class _PanelCompraState extends State<PanelCompra> {
         icono: Icons.error_outline,
         titulo: 'No pudimos cargar tu cuenta',
         texto: _errorCuentas!,
-        accion: OutlinedButton(onPressed: _cargarCuentas, child: const Text('Reintentar')),
+        accion: OutlinedButton(
+          onPressed: _cargarCuentas,
+          child: const Text('Reintentar'),
+        ),
       );
     }
     final cuentas = _cuentas;
     if (cuentas == null) {
-      return const Padding(
-        padding: EdgeInsets.all(24),
-        child: VistaCargando(),
-      );
+      return const Padding(padding: EdgeInsets.all(24), child: VistaCargando());
     }
     if (cuentas.isEmpty) {
       return const AvisoEstado(
         tono: Tono.aviso,
         icono: Icons.account_balance_wallet_outlined,
         titulo: 'No tienes una cuenta activa',
-        texto: 'Para comprar necesitas una cuenta activa con saldo. '
+        texto:
+            'Para comprar necesitas una cuenta activa con saldo. '
             'Comunícate con soporte para activarla.',
       );
     }
     final total = _total;
+    final errorSaldo = _errorSaldo;
     return Form(
       key: _clave,
       child: Column(
@@ -269,13 +288,12 @@ class _PanelCompraState extends State<PanelCompra> {
                 for (final c in cuentas)
                   DropdownMenuItem(
                     value: c,
-                    child: Text('${cuentaEnmascarada(c.numeroCuenta)} · ${formatoMoneda(c.saldo)}'),
+                    child: Text(
+                      '${cuentaEnmascarada(c.numeroCuenta)} · ${formatoMoneda(c.saldo)}',
+                    ),
                   ),
               ],
-              onChanged: (c) => setState(() {
-                _cuenta = c;
-                _errorSaldo = null;
-              }),
+              onChanged: (c) => setState(() => _cuenta = c),
             ),
           const SizedBox(height: 16),
           if (_pideCelular)
@@ -291,6 +309,7 @@ class _PanelCompraState extends State<PanelCompra> {
                 labelText: 'Número de celular',
                 helperText: '10 dígitos',
               ),
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               validator: ValidadoresCompra.telefono,
             ),
           if (_pideServicio) ...[
@@ -307,12 +326,15 @@ class _PanelCompraState extends State<PanelCompra> {
                     ? _p.tipoReferencia
                     : 'La encuentras en tu recibo',
               ),
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               validator: ValidadoresCompra.referencia,
             ),
             const SizedBox(height: 16),
             TextFormField(
               controller: _monto,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                 LengthLimitingTextInputFormatter(16),
@@ -321,6 +343,7 @@ class _PanelCompraState extends State<PanelCompra> {
                 labelText: 'Monto a pagar',
                 prefixText: r'$ ',
               ),
+              autovalidateMode: AutovalidateMode.onUserInteraction,
               validator: ValidadoresCompra.monto,
             ),
           ],
@@ -332,21 +355,18 @@ class _PanelCompraState extends State<PanelCompra> {
                 ? 'Incluye ${formatoMoneda(_p.comision)} de comisión'
                 : null,
           ),
-          if (_errorSaldo != null) ...[
+          if (errorSaldo != null) ...[
             const SizedBox(height: 12),
             AvisoEstado(
               tono: Tono.rechazo,
               icono: Icons.error_outline,
               titulo: 'Saldo insuficiente',
-              texto: _errorSaldo!,
+              texto: errorSaldo,
             ),
           ],
           const SizedBox(height: 16),
           if (_pinBloqueadoHasta case final hasta?) ...[
-            _PinBloqueado(
-              hasta: hasta,
-              alTerminar: () => setState(() {}),
-            ),
+            _PinBloqueado(hasta: hasta, alTerminar: () => setState(() {})),
             const SizedBox(height: 12),
             FilledButton.icon(
               onPressed: null,
@@ -355,7 +375,7 @@ class _PanelCompraState extends State<PanelCompra> {
             ),
           ] else
             FilledButton.icon(
-              onPressed: _revisar,
+              onPressed: errorSaldo == null && _datosValidos ? _revisar : null,
               icon: const Icon(Icons.shopping_cart_checkout),
               label: const Text('Realizar compra'),
             ),
@@ -390,7 +410,11 @@ class _CuentaFija extends StatelessWidget {
 }
 
 class _TotalLinea extends StatelessWidget {
-  const _TotalLinea({required this.etiqueta, required this.valor, this.detalle});
+  const _TotalLinea({
+    required this.etiqueta,
+    required this.valor,
+    this.detalle,
+  });
   final String etiqueta;
   final String valor;
   final String? detalle;
@@ -428,14 +452,16 @@ class _Enviando extends StatelessWidget {
     return const Padding(
       padding: EdgeInsets.symmetric(vertical: 48),
       child: VistaCargando(
-        mensaje: 'Procesando tu pago. Puede tardar hasta un minuto; '
+        mensaje:
+            'Procesando tu pago. Puede tardar hasta un minuto; '
             'no cierres esta pantalla.',
       ),
     );
   }
 }
 
-/// Confirmación previa a cobrar: resume la operación y pide el PIN.
+/// Confirmación previa a cobrar: resume la operación y pide el código
+/// de la app autenticadora.
 class _DialogoConfirmacion extends StatefulWidget {
   const _DialogoConfirmacion({
     required this.producto,
@@ -457,18 +483,17 @@ class _DialogoConfirmacion extends StatefulWidget {
 
 class _DialogoConfirmacionState extends State<_DialogoConfirmacion> {
   final _clave = GlobalKey<FormState>();
-  final _pin = TextEditingController();
-  bool _ocultar = true;
+  final _codigo = TextEditingController();
 
   @override
   void dispose() {
-    _pin.dispose();
+    _codigo.dispose();
     super.dispose();
   }
 
   void _confirmar() {
     if (_clave.currentState?.validate() ?? false) {
-      Navigator.of(context).pop(_pin.text);
+      Navigator.of(context).pop(_codigo.text);
     }
   }
 
@@ -499,7 +524,10 @@ class _DialogoConfirmacionState extends State<_DialogoConfirmacion> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.papel,
                     borderRadius: BorderRadius.circular(14),
@@ -550,7 +578,10 @@ class _DialogoConfirmacionState extends State<_DialogoConfirmacion> {
                 ),
                 const SizedBox(height: 10),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.marcaTenue,
                     borderRadius: BorderRadius.circular(14),
@@ -563,36 +594,23 @@ class _DialogoConfirmacionState extends State<_DialogoConfirmacion> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                TextFormField(
-                  controller: _pin,
+                Text('Código de tu app autenticadora', style: tema.labelLarge),
+                const SizedBox(height: 8),
+                CampoCodigo(
+                  controller: _codigo,
                   autofocus: true,
-                  obscureText: _ocultar,
-                  keyboardType: TextInputType.number,
-                  textInputAction: TextInputAction.done,
-                  enableSuggestions: false,
-                  autocorrect: false,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    LengthLimitingTextInputFormatter(6),
-                  ],
-                  onFieldSubmitted: (_) => _confirmar(),
-                  decoration: InputDecoration(
-                    labelText: 'PIN de autorización',
-                    helperText: 'De 4 a 6 dígitos',
-                    prefixIcon: const Icon(Icons.lock_outline, color: AppColors.marca),
-                    suffixIcon: IconButton(
-                      tooltip: _ocultar ? 'Mostrar PIN' : 'Ocultar PIN',
-                      icon: Icon(_ocultar ? Icons.visibility_outlined : Icons.visibility_off_outlined),
-                      onPressed: () => setState(() => _ocultar = !_ocultar),
-                    ),
-                  ),
-                  validator: ValidadoresCompra.pin,
+                  validator: ValidadoresCredenciales.codigo,
+                  alEnviar: _confirmar,
                 ),
                 const SizedBox(height: 8),
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.info_outline, size: 16, color: AppColors.tintaSuave),
+                    const Icon(
+                      Icons.info_outline,
+                      size: 16,
+                      color: AppColors.tintaSuave,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
@@ -662,7 +680,10 @@ class _Rechazo extends StatelessWidget {
             const SizedBox(height: 14),
             Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
                 decoration: BoxDecoration(
                   color: AppColors.exitoFondo,
                   borderRadius: BorderRadius.circular(999),
@@ -670,7 +691,11 @@ class _Rechazo extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.verified_user_outlined, size: 16, color: AppColors.exito),
+                    const Icon(
+                      Icons.verified_user_outlined,
+                      size: 16,
+                      color: AppColors.exito,
+                    ),
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
@@ -698,7 +723,7 @@ class _Rechazo extends StatelessWidget {
   }
 }
 
-/// PIN bloqueado por intentos fallidos: explica el bloqueo y cuenta hacia atrás
+/// Pagos bloqueados por códigos incorrectos: explica el bloqueo y cuenta hacia atrás
 /// hasta que se pueda volver a pagar; entonces avisa con [alTerminar].
 class _PinBloqueado extends StatefulWidget {
   const _PinBloqueado({required this.hasta, required this.alTerminar});
@@ -771,21 +796,24 @@ class _PinBloqueadoState extends State<_PinBloqueado> {
             ),
             const SizedBox(height: 8),
             Text(
-              'PIN bloqueado temporalmente',
+              'Pagos bloqueados temporalmente',
               textAlign: TextAlign.center,
               style: tema.titleLarge?.copyWith(color: AppColors.coral),
             ),
             const SizedBox(height: 6),
             Text(
               'Por tu seguridad bloqueamos las compras de esta cuenta tras '
-              'varios intentos con un PIN incorrecto. No se hizo ningún cargo.',
+              'varios intentos con un código incorrecto. No se hizo ningún cargo.',
               textAlign: TextAlign.center,
               style: tema.bodyMedium,
             ),
             const SizedBox(height: 14),
             Center(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 8,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(999),
@@ -793,11 +821,17 @@ class _PinBloqueadoState extends State<_PinBloqueado> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.timer_outlined, size: 20, color: AppColors.coral),
+                    const Icon(
+                      Icons.timer_outlined,
+                      size: 20,
+                      color: AppColors.coral,
+                    ),
                     const SizedBox(width: 8),
                     Text(
                       _cuenta,
-                      style: tema.titleLarge?.copyWith(fontFeatures: cifrasTabulares),
+                      style: tema.titleLarge?.copyWith(
+                        fontFeatures: cifrasTabulares,
+                      ),
                     ),
                   ],
                 ),
@@ -833,7 +867,7 @@ class _VistaResultado extends StatefulWidget {
   final ResultadoCompra resultado;
   final SolicitudCompra solicitud;
 
-  /// Hasta cuándo está bloqueado el PIN de la cuenta (si lo está).
+  /// Hasta cuándo están bloqueados los pagos de la cuenta (si lo está).
   final DateTime? pinBloqueadoHasta;
   final VoidCallback alDesbloquear;
   final PagosRepository pagos;
@@ -864,7 +898,9 @@ class _VistaResultadoState extends State<_VistaResultado> {
     } on AppException catch (e) {
       if (mounted) setState(() => _errorConsulta = e.message);
     } on Object {
-      if (mounted) setState(() => _errorConsulta = 'No pudimos consultar el estado.');
+      if (mounted) {
+        setState(() => _errorConsulta = 'No pudimos consultar el estado.');
+      }
     }
     if (mounted) setState(() => _consultando = false);
   }
@@ -875,7 +911,9 @@ class _VistaResultadoState extends State<_VistaResultado> {
       CompraExitosa(:final comprobante) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Recibo(datos: DatosRecibo.deComprobante(comprobante, widget.solicitud)),
+          Recibo(
+            datos: DatosRecibo.deComprobante(comprobante, widget.solicitud),
+          ),
           const SizedBox(height: 20),
           FilledButton(
             onPressed: widget.alVerHistorial,
@@ -888,40 +926,45 @@ class _VistaResultadoState extends State<_VistaResultado> {
           ),
         ],
       ),
-      CompraRechazada(:final mensaje) => widget.pinBloqueadoHasta == null
-          ? _Rechazo(mensaje: mensaje, alReintentar: widget.alReintentar)
-          : Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _PinBloqueado(
-                  hasta: widget.pinBloqueadoHasta!,
-                  alTerminar: widget.alDesbloquear,
-                ),
-                const SizedBox(height: 12),
-                FilledButton(
-                  onPressed: widget.alReintentar,
-                  child: const Text('Entendido'),
-                ),
-              ],
-            ),
-      CompraPendiente(:final mensaje, :final referencia) => _pendiente(mensaje, referencia),
-      ErrorDeComunicacion(:final mensaje, :final resultadoIncierto) => AvisoEstado(
-        tono: resultadoIncierto ? Tono.pendiente : Tono.aviso,
-        icono: Icons.wifi_off_outlined,
-        titulo: resultadoIncierto
-            ? 'No pudimos confirmar el resultado'
-            : 'No se pudo completar la compra',
-        texto: mensaje,
-        accion: resultadoIncierto
-            ? FilledButton(
-                onPressed: widget.alVerHistorial,
-                child: const Text('Revisar mis compras'),
-              )
-            : FilledButton(
-                onPressed: widget.alReintentar,
-                child: const Text('Intentar de nuevo'),
+      CompraRechazada(:final mensaje) =>
+        widget.pinBloqueadoHasta == null
+            ? _Rechazo(mensaje: mensaje, alReintentar: widget.alReintentar)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _PinBloqueado(
+                    hasta: widget.pinBloqueadoHasta!,
+                    alTerminar: widget.alDesbloquear,
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: widget.alReintentar,
+                    child: const Text('Entendido'),
+                  ),
+                ],
               ),
+      CompraPendiente(:final mensaje, :final referencia) => _pendiente(
+        mensaje,
+        referencia,
       ),
+      ErrorDeComunicacion(:final mensaje, :final resultadoIncierto) =>
+        AvisoEstado(
+          tono: resultadoIncierto ? Tono.pendiente : Tono.aviso,
+          icono: Icons.wifi_off_outlined,
+          titulo: resultadoIncierto
+              ? 'No pudimos confirmar el resultado'
+              : 'No se pudo completar la compra',
+          texto: mensaje,
+          accion: resultadoIncierto
+              ? FilledButton(
+                  onPressed: widget.alVerHistorial,
+                  child: const Text('Revisar mis compras'),
+                )
+              : FilledButton(
+                  onPressed: widget.alReintentar,
+                  child: const Text('Intentar de nuevo'),
+                ),
+        ),
     };
   }
 

@@ -4,7 +4,7 @@ API REST para registrar y administrar clientes, domicilios, cuentas bancarias y 
 
 ## Solución implementada
 
-El registro valida los datos y guarda **cliente, domicilio, cuenta bancaria y usuario en una sola transacción**. Si una operación falla, se revierte el registro completo. La cuenta se asocia al cliente, recibe un número único de 18 dígitos generado mediante una secuencia y comienza **ACTIVA**, con saldo de **0.00** definido por el sistema. El usuario también inicia activo y utiliza el correo del cliente para acceder.
+El registro valida los datos y guarda **cliente, domicilio (si se proporciona), cuenta bancaria y usuario en una sola transacción**. Si una operación falla, se revierte el registro completo. La cuenta se asocia al cliente, recibe un número único de 18 dígitos generado mediante una secuencia y comienza **ACTIVA**, con saldo de **0.00** definido por el sistema. El usuario también inicia activo y utiliza el correo del cliente para acceder.
 
 La aplicación separa controladores REST, servicios de negocio y repositorios JPA. PostgreSQL almacena las tablas `clientes` (datos personales, de contacto y laborales), `domicilios` (dirección), `cuentas` (número, saldo y estado) y `usuarios` (correo y hash de contraseña). Flyway administra el esquema; las restricciones y los triggers refuerzan la unicidad, la integridad y la baja lógica.
 
@@ -16,11 +16,11 @@ El catálogo se consulta en el orden Redis → PostgreSQL → GestoPago. Los dat
 
 - **Edad:** el cliente debe tener al menos 18 años; la fecha de nacimiento es obligatoria y no puede ser futura.
 - **Identidad:** CURP y RFC son obligatorios, únicos e inmodificables. Se valida su formato mediante expresiones regulares: CURP de 18 caracteres y RFC de 12 o 13.
-- **Nombres:** primer nombre y ambos apellidos son obligatorios; segundo nombre es opcional. Cada valor proporcionado admite solo letras y espacios, con longitud de 2 a 50 caracteres.
+- **Nombres:** primer nombre y ambos apellidos son obligatorios; segundo nombre es opcional. Cada valor proporcionado admite solo letras y espacios; los nombres y apellidos llevan de 3 a 50 caracteres.
 - **Contacto:** correo obligatorio, válido, único y de máximo 100 caracteres. El correo del usuario también es único y se sincroniza cuando cambia el del cliente. El teléfono móvil es obligatorio y debe tener exactamente 10 dígitos; el alternativo, si se proporciona, cumple la misma longitud.
-- **Domicilio e ingresos:** domicilio obligatorio, código postal de exactamente 5 dígitos e ingreso mensual mayor que cero.
+- **Domicilio y empleo (opcionales):** el registro puede omitir `domicilio`, `ocupacion`, `empresa` e `ingresoMensual`; se agregan después con `PATCH /clientes`. Si se envía el domicilio debe venir completo: `calle` y `colonia` de 3 a 100 caracteres, código postal de exactamente 5 dígitos. El ingreso mensual, si se captura, es mayor que cero. Un cliente sin domicilio se devuelve con `domicilio: null`.
 - **Cuentas:** número de cuenta único e inmodificable; saldo inicial no negativo, fijado actualmente en cero. Solo los clientes activos pueden tener cuentas activas.
-- **Usuarios:** cada cliente tiene un único usuario asociado. La contraseña requiere al menos 8 caracteres, una mayúscula, una minúscula, un número y un carácter especial; se admite un máximo de 72 bytes UTF-8 y 72 caracteres por el uso de BCrypt.
+- **Usuarios:** cada cliente tiene un único usuario asociado. La contraseña nueva (registro y cambio) requiere de 8 a 12 caracteres, con una mayúscula, una minúscula, un número y un carácter especial. El inicio de sesión no impone el máximo de 12, para que las contraseñas anteriores sigan funcionando.
 - **Actualización:** se pueden modificar datos personales, de contacto, domicilio e información laboral de clientes activos. CURP, RFC y número de cuenta no se pueden modificar.
 - **Baja lógica:** desactivar un cliente conserva sus datos y desactiva automáticamente sus cuentas y su usuario. Las cuentas solo se activan o desactivan; no se eliminan físicamente. No se puede reactivar una cuenta si su cliente está inactivo.
 - **Acceso:** solo los usuarios autenticados pueden consumir los endpoints protegidos. Se rechaza el login con credenciales incorrectas o con usuario o cliente inactivo.
@@ -35,8 +35,8 @@ URL local predeterminada: `http://localhost:8080`. El registro y los dos pasos d
 | POST | `/auth/login` | Paso 1 del acceso: valida `correo` y `password`. Devuelve un `desafioId`, no un token; la primera vez trae además `enrolamiento` (`secreto` y `otpauthUri` del QR) para enlazar la app autenticadora. |
 | POST | `/auth/verificar` | Paso 2: valida `desafioId` y el `codigo` TOTP de 6 dígitos de la app autenticadora en el servidor y entrega el JWT. `cerrarSesionAnterior: true` confirma terminar la sesión abierta en otro dispositivo (409 si no). |
 | POST | `/auth/logout` | Cierra la sesión del usuario; su JWT deja de ser válido de inmediato. |
-| GET | `/auth/sesion/eventos` | Canal Server-Sent Events (`text/event-stream`) de la sesión del JWT. Envía `conectado` al abrir, un comentario de latido cada 25 s y `sesion_cerrada` (con el motivo en `data`) en cuanto la sesión se cierra o la reemplaza otro dispositivo; después cierra el canal. 401 si la sesión ya no era válida al conectar. |
-| POST | `/clientes/disponibilidad` | Público. Recibe `curp`, `rfc`, `telefonoMovil` y/o `correoElectronico` y devuelve `datos.duplicados` con los que ya pertenecen a otra cuenta. |
+| GET | `/auth/sesion/eventos` | Canal Server-Sent Events (`text/event-stream`) de la sesión del JWT. Envía `conectado` al abrir, un comentario de latido cada 25 s y `sesion_cerrada` (con el motivo en `data`) en cuanto la sesión se cierra o la reemplaza otro dispositivo (después cierra el canal) y `notificacion` (JSON de la notificación) por cada aviso nuevo del usuario. 401 si la sesión ya no era válida al conectar. |
+| POST | `/clientes/disponibilidad` | Público. Recibe `curp`, `rfc`, `telefonoMovil`, `telefonoAlternativo` (marca si es el móvil de otra cuenta) y/o `correoElectronico` y devuelve `datos.duplicados` con los que ya pertenecen a otra cuenta. |
 | POST | `/clientes/consultar` | Consultar clientes completos con filtros en un request JSON. |
 | PATCH | `/clientes` | Identificar por RFC/CURP y modificar solo los campos enviados. |
 | POST | `/clientes/desactivar` | Dar de baja lógica mediante RFC o CURP. |
@@ -46,12 +46,15 @@ URL local predeterminada: `http://localhost:8080`. El registro y los dos pasos d
 | POST | `/usuarios/consultar` | Consultar usuarios mediante filtros combinables en JSON. |
 | PUT | `/usuarios/me/password` | Cambiar su contraseña con `passwordActual` y `passwordNueva`. |
 | GET | `/productos` | Consultar el catálogo de GestoPago. |
-| PUT | `/cuentas/pin` | Configurar o cambiar el PIN de autorización de pagos de una cuenta. |
+| GET | `/catalogos` | Público. Devuelve `datos.paises`, `datos.nacionalidades` y `datos.ocupaciones` (tablas `paises`, `nacionalidades` y `ocupaciones`), ordenadas, para las listas del registro y del perfil. El registro y la edición de clientes solo aceptan esos valores; los datos anteriores al catálogo se conservan mientras no se cambien. |
 | POST | `/pagos` | Pagar una recarga (`tipoFront 1`) o un servicio con referencia (`tipoFront 2`) con el saldo de la cuenta. |
 | POST | `/pagos/consulta` | Consultar el estado de un pago con su `upc`. |
+| POST | `/notificaciones/consultar` | Bandeja del usuario autenticado, de la más reciente a la más antigua, con el total sin leer: `{"lista":{datos,pagina,tamanoPagina,totalElementos,totalPaginas},"noLeidas":n}`. Cuerpo `{"pagina":0,"tamanio":20}` (opcionales; mismos límites que el historial). |
+| POST | `/notificaciones/leer` | Marcar una notificación propia como leída: `{"id":n}`. Idempotente; un id ajeno no cambia nada. |
+| POST | `/notificaciones/leer-todas` | Marcar como leídas todas las del usuario autenticado. |
 | POST | `/pagos/historial` | Historial paginado de pagos del usuario autenticado, del más reciente al más antiguo. Cuerpo `{"pagina":0,"tamanio":20}` (ambos opcionales; `pagina` ≥ 0 y `tamanio` de 1 a 100, si no, 400). |
 
-Los controladores no utilizan `@PathVariable`, `@RequestParam` ni `@ModelAttribute`: todas las entradas y criterios se reciben mediante Request DTO con `@Valid @RequestBody`. Los únicos `GET` son los que no reciben datos (`/usuarios/me`, `/productos` y el canal `/auth/sesion/eventos`). Cada recurso tiene un único endpoint de búsqueda con filtros combinables. RFC, CURP y número de cuenta identifican el recurso, pero no conceden acceso: `AutorizacionService` consulta el usuario y el rol reales en la base. Un cliente solo puede acceder a sus propios datos, usuario y cuentas; un administrador activo puede administrar otros clientes. Las listas aplican el permiso antes de paginar y contar. La consulta y contraseña de `/usuarios/me` siempre corresponden al usuario autenticado, incluso para administradores.
+Los controladores no utilizan `@PathVariable`, `@RequestParam` ni `@ModelAttribute`: todas las entradas y criterios se reciben mediante Request DTO con `@Valid @RequestBody`. Los únicos `GET` son los que no reciben datos (`/usuarios/me`, `/productos`, `/catalogos` y el canal `/auth/sesion/eventos`). Cada recurso tiene un único endpoint de búsqueda con filtros combinables. RFC, CURP y número de cuenta identifican el recurso, pero no conceden acceso: `AutorizacionService` consulta el usuario y el rol reales en la base. Un cliente solo puede acceder a sus propios datos, usuario y cuentas; un administrador activo puede administrar otros clientes. Las listas aplican el permiso antes de paginar y contar. La consulta y contraseña de `/usuarios/me` siempre corresponden al usuario autenticado, incluso para administradores.
 
 **Filtros de clientes:** `rfc`, `curp`, `nombre`, `correo`, `numeroCuenta`, `activo`, `desde`, `hasta`, `pagina` y `tamanio`. Los filtros presentes se combinan con AND; nombre busca una coincidencia parcial en nombres o apellidos. RFC y CURP se comparan completos sin distinguir mayúsculas. Las fechas usan `YYYY-MM-DD`, años de 1 a 9999 y filtran la fecha de registro incluyendo ambos días en `America/Mexico_City`. No se admite filtrar por `id`.
 
@@ -128,8 +131,9 @@ El saldo se obtiene dentro de cada cuenta devuelta por `POST /cuentas/consultar`
 | Sesión única | La tabla `sesiones_usuario` guarda una fila por usuario con el `jti` de su JWT. Cada petición debe traer el JWT de esa sesión; si el usuario entra desde otro dispositivo, la API responde `409` hasta que confirme (`cerrarSesionAnterior`), y el token anterior recibe `401 "…iniciaste sesión en otro dispositivo"`. La sesión se reemplaza de forma atómica (`INSERT … ON CONFLICT`). Solo se cierra la sesión anterior **después** de validar contraseña y código. |
 | Cierre de sesión | `POST /auth/logout` borra la sesión: el JWT queda revocado aunque no haya vencido. Cambiar la contraseña también la cierra. |
 | Aviso inmediato | `NotificadorSesiones` mantiene un canal SSE por sesión (`GET /auth/sesion/eventos`). Cuando la sesión se reemplaza o se cierra, `SesionService` publica un evento y, **después del commit**, el dispositivo afectado recibe `sesion_cerrada` y sale al instante, sin consultas periódicas. Las conexiones viven en la memoria de la instancia: con varias instancias habría que difundir el evento por Redis pub/sub. |
+| Notificaciones | Cada cambio de estado de un pago (`APROBADO`, `RECHAZADO`, `EN_REVISION`, también al resolverlo la conciliación) guarda una fila en `notificaciones` **en la misma transacción** que el cambio, sin importar quién lo originó, para que el titular detecte un pago que no reconoce aunque no estuviera conectado. Después del commit se envía por el canal SSE como evento `notificacion`. Los mensajes llevan la cuenta y el destino enmascarados (últimos 4 dígitos). Sin purga automática: añadirla cuando la tabla crezca. |
 | Expiración | El JWT dura `APP_JWT_EXPIRATION_MS` (2 h por omisión). Una sesión vencida no bloquea un nuevo acceso. |
-| Fuerza bruta | Límite general por minuto en todas las rutas (por IP y por usuario) y de ráfaga en login/registro; intentos de login por correo (10 / 15 min) y por IP (40 / 15 min), registro por IP (10 / hora) y pagos por usuario, en Redis con respaldo en memoria si cae. Responde 429 con `Retry-After`. Detrás de un proxy usa `FORWARD_HEADERS=native` para ver la IP real. |
+| Fuerza bruta | Límite general por minuto en todas las rutas (por IP y por usuario) y de ráfaga en login/registro; bloqueo de 1 min tras 5 intentos de login fallidos (contraseña o código incorrectos) por correo y por IP, registro por IP (10 / hora) y pagos por usuario, en Redis con respaldo en memoria si cae. Responde 429 con `Retry-After`. Detrás de un proxy usa `FORWARD_HEADERS=native` para ver la IP real. |
 | Enumeración de usuarios | Un correo inexistente tarda lo mismo que uno existente (se compara contra un hash ficticio) y devuelve el mismo error. |
 | Si falla la verificación de sesión | La API rechaza la petición (no autentica "a ciegas"). |
 | Cabeceras y exposición | Swagger apagado por omisión (`SWAGGER_ENABLED`); actuator solo expone `health`; HSTS, `Content-Security-Policy: default-src 'none'`, `Permissions-Policy`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `nosniff` y `Cache-Control: no-store`; CORS sin comodín y cuerpos de petición de hasta 64 KB. |
@@ -168,7 +172,7 @@ POST /auth/verificar  {"desafioId":"…","codigo":"123456","cerrarSesionAnterior
 | `monto` | Obligatorio, mayor a cero y con máximo 2 decimales. En recargas debe ser igual al precio del catálogo; en servicios con consulta de adeudo, igual al adeudo de la referencia. |
 | `telefono` | 10 dígitos. Obligatorio en recargas (`tipoFront 1`); no se usa en servicios. |
 | `referencia` | Alfanumérica. Obligatoria en servicios (`tipoFront 2`); no se usa en recargas. |
-| `pinAutorizacion` | Obligatorio, de 4 a 6 dígitos. |
+| `codigoOtp` | Obligatorio, 6 dígitos: el código actual de la app autenticadora del usuario. |
 
 Cualquier campo no listado se rechaza. El estado de un pago es `PENDIENTE`, `APROBADO`, `RECHAZADO` o `EN_REVISION`; los pagos aprobados devuelven los mismos datos que GestoPago (`idTx`, `numAutorizacion`, `fecha`) y, en artículos canjeables, `pin` y `legend`. El detalle del flujo está en [docs/pagosApi.md](docs/pagosApi.md) y el contrato del proveedor en [docs/pagosGestoPago.md](docs/pagosGestoPago.md).
 
@@ -184,7 +188,7 @@ Recarga sin referencia (`tipoFront 1`):
   "monto": 100,
   "telefono": "4181500241",
   "referencia": null,
-  "pinAutorizacion": "123456"
+  "codigoOtp": "123456"
 }
 ```
 
@@ -236,7 +240,7 @@ Pago de servicio con referencia (`tipoFront 2`):
   "monto": 100,
   "telefono": "4181500241",
   "referencia": "5555555555",
-  "pinAutorizacion": "123456"
+  "codigoOtp": "123456"
 }
 ```
 
@@ -296,15 +300,15 @@ Respuesta de ejemplo:
 ### Diseño de seguridad e integridad
 
 - **Validación de entrada y montos:** los Request DTO validan formato y rechazan campos desconocidos. El producto debe existir en el catálogo; el monto se compara con el precio del catálogo (recargas, que deben tener precio positivo) o con el adeudo real de la referencia (`verifyReference.do`, en los servicios que ofrecen la consulta). Una petición inválida, incompleta o con monto manipulado se rechaza antes de tocar el saldo.
-- **Identidad y autorización:** el usuario sale del JWT, nunca del body. Antes de cobrar se comprueba que la cuenta sea del usuario, que usuario y cliente estén activos, que la cuenta esté activa, que el PIN sea correcto (guardado como hash; se bloquea 15 minutos tras 5 intentos fallidos) y que el saldo alcance.
+- **Identidad y autorización:** el usuario sale del JWT, nunca del body. Antes de cobrar se comprueba que la cuenta sea del usuario, que usuario y cliente estén activos, que la cuenta esté activa, que el código OTP de la app autenticadora sea válido y no se haya usado antes (los pagos de la cuenta se bloquean 15 minutos tras 5 códigos incorrectos) y que el saldo alcance.
 - **Descuento del saldo:** el saldo se retiene antes de llamar a GestoPago y se devuelve solo cuando hay certeza de que el proveedor no cobró. Cada paso de base de datos es una transacción corta, para no mantener bloqueada la cuenta durante la llamada externa.
 - **Concurrencia y duplicados:** la cuenta se bloquea con `SELECT ... FOR UPDATE`, por lo que dos pagos simultáneos no gastan el mismo saldo. Cada pago lleva un `upc` aleatorio y único que identifica la operación ante GestoPago; además hay un límite de solicitudes por usuario (5 por minuto, configurable, contador en Redis) y GestoPago rechaza con código `06` los pagos duplicados.
 - **Fallos y tiempos de espera:** un timeout no se interpreta como pago fallido. El pago queda `EN_REVISION` con el monto retenido y un proceso programado lo resuelve con `confirmTx.do` (mismos parámetros, a partir de 62 s y dentro de 24 h); solo entonces se confirma o se devuelve el saldo. Si el token de GestoPago vence, se renueva y se reintenta una sola vez con el mismo `upc`.
 - **Secretos:** credenciales, llaves de firma y de cifrado se leen de variables de entorno (`.env` está en `.gitignore`). El token Bearer de GestoPago se guarda cifrado con AES-256-GCM, se envía solo en la cabecera `Authorization` y no aparece en respuestas ni en logs. La petición a GestoPago se firma con AES-256.
-- **Sin información sensible:** al cliente se le responde con mensajes propios, nunca con el texto del proveedor (que solo se guarda en la base de datos). Los logs omiten el token, el PIN y el cuerpo firmado.
+- **Sin información sensible:** al cliente se le responde con mensajes propios, nunca con el texto del proveedor (que solo se guarda en la base de datos). Los logs omiten el token, el código OTP y el cuerpo firmado.
 - **Errores centralizados:** `GlobalExceptionHandler` (`@RestControllerAdvice`) traduce cada escenario a su código HTTP (ver la tabla de errores).
 - **Capas:** `PagoController` solo recibe y delega; `PagoServiceImpl` orquesta el pago, apoyado en `ResolutorDestinoPago` (reglas por `tipoFront`), `VerificadorAdeudo`, `GestoPagoPagosGateway` (token y llamadas a GestoPago) y `ConciliacionPagoService`; `PagoRegistroService` y `PagoRepository` persisten el estado.
-- **Pruebas:** pruebas unitarias por componente, pruebas del controller y pruebas de integración contra PostgreSQL que incluyen pagos simultáneos, timeout con conciliación y bloqueo del PIN.
+- **Pruebas:** pruebas unitarias por componente, pruebas del controller y pruebas de integración contra PostgreSQL que incluyen pagos simultáneos, timeout con conciliación y bloqueo por códigos OTP incorrectos.
 
 ## Organización de DTO y errores
 
@@ -347,10 +351,10 @@ Las excepciones de negocio conservan mensajes específicos para correos, RFC y C
 | 401 | Credenciales incorrectas o falta de autenticación válida. |
 | 403 | Usuario o cliente inactivo en el login, o acceso a otro usuario. |
 | 404 | Cliente, cuenta o usuario no encontrado. |
-| 409 | Registro duplicado o conflicto con el estado del cliente, cuenta inactiva o sin PIN, o pago duplicado. |
+| 409 | Registro duplicado o conflicto con el estado del cliente, cuenta inactiva, app autenticadora sin configurar, o pago duplicado. |
 | 405 / 406 / 415 | Método HTTP, formato de respuesta o tipo de contenido no admitido. |
 | 422 | Pago: saldo insuficiente, referencia sin adeudo o rechazo del proveedor. |
-| 423 | El PIN de la cuenta está bloqueado por intentos fallidos. |
+| 423 | Los pagos de la cuenta están bloqueados por códigos OTP incorrectos. |
 | 429 | Demasiadas solicitudes de pago del mismo usuario. |
 | 500 | Error interno o de persistencia. |
 | 502 | Error al comunicarse con GestoPago. |
@@ -409,7 +413,7 @@ La suite cubre validación, clientes, cuentas, usuarios, autenticación, JWT, ca
 .\backend\scripts\test-postgres.ps1 -EsquemaManual
 ```
 
-Estas ejecuciones verifican, respectivamente, las migraciones en una base vacía y la adopción del esquema manual, y corren también las pruebas de integración de pagos (pagos simultáneos sobre una misma cuenta, conciliación tras un timeout y bloqueo del PIN). Crean y eliminan una base temporal, por lo que requieren permiso para crear bases. Sin `TEST_DB_URL`, las pruebas de PostgreSQL se omiten en `gradlew test`.
+Estas ejecuciones verifican, respectivamente, las migraciones en una base vacía y la adopción del esquema manual, y corren también las pruebas de integración de pagos (pagos simultáneos sobre una misma cuenta, conciliación tras un timeout y bloqueo por códigos OTP incorrectos). Crean y eliminan una base temporal, por lo que requieren permiso para crear bases. Sin `TEST_DB_URL`, las pruebas de PostgreSQL se omiten en `gradlew test`.
 
 ## Calidad del código (SonarQube)
 

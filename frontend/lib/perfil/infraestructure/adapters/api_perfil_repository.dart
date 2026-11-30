@@ -12,7 +12,8 @@ import '../../domain/ports/perfil_repository.dart';
 ///   -> datos: {datos:[ClienteResponse con domicilio y cuentas]}
 /// PATCH /clientes {identificacion:{rfc}, cambios:{...solo campos cambiados}}
 ///   -> datos: ClienteResponse
-/// PUT   /cuentas/pin {numeroCuenta, pinActual?, pinNuevo}
+/// PUT   /usuarios/me/password {passwordActual, passwordNueva}
+///   -> 200 y cierra la sesión · 401 si la contraseña actual no coincide
 ///
 /// Se filtra por el clienteId de /usuarios/me porque a un administrador la
 /// consulta le devuelve todos los clientes.
@@ -55,18 +56,15 @@ class ApiPerfilRepository implements PerfilRepository {
   }
 
   @override
-  Future<void> cambiarPin({
-    required String numeroCuenta,
-    String? pinActual,
-    required String pinNuevo,
+  Future<void> cambiarPassword({
+    required String actual,
+    required String nueva,
   }) async {
+    // El 401 de aquí es "contraseña actual incorrecta": no debe cerrar la sesión.
     await _api.put(
-      '/cuentas/pin',
-      body: {
-        'numeroCuenta': numeroCuenta,
-        'pinActual': ?pinActual,
-        'pinNuevo': pinNuevo,
-      },
+      '/usuarios/me/password',
+      body: {'passwordActual': actual, 'passwordNueva': nueva},
+      cerrarSesionEn401: false,
     );
   }
 
@@ -90,7 +88,9 @@ Perfil perfilDesdeJson(Map<String, dynamic> j) {
   final dom = j['domicilio'];
   final fecha = DateTime.tryParse(j['fechaNacimiento']?.toString() ?? '');
   final ingreso = j['ingresoMensual'];
-  if (dom is! Map<String, dynamic> || fecha == null || ingreso is! num) {
+  if (fecha == null ||
+      (dom != null && dom is! Map<String, dynamic>) ||
+      (ingreso != null && ingreso is! num)) {
     throw ApiPerfilRepository._invalida();
   }
   final cuentas = j['cuentas'];
@@ -104,23 +104,25 @@ Perfil perfilDesdeJson(Map<String, dynamic> j) {
     rfc: texto(j, 'rfc'),
     sexo: texto(j, 'sexo'),
     nacionalidad: texto(j, 'nacionalidad'),
-    estadoCivil: texto(j, 'estadoCivil'),
+    estadoCivil: opcional(j, 'estadoCivil'),
     correoElectronico: texto(j, 'correoElectronico'),
     telefonoMovil: texto(j, 'telefonoMovil'),
     telefonoAlternativo: opcional(j, 'telefonoAlternativo'),
-    ocupacion: texto(j, 'ocupacion'),
-    empresa: texto(j, 'empresa'),
-    ingresoMensual: ingreso.toDouble(),
-    domicilio: Domicilio(
-      calle: texto(dom, 'calle'),
-      numeroExterior: texto(dom, 'numeroExterior'),
-      numeroInterior: opcional(dom, 'numeroInterior'),
-      colonia: texto(dom, 'colonia'),
-      municipio: texto(dom, 'municipio'),
-      estado: texto(dom, 'estado'),
-      codigoPostal: texto(dom, 'codigoPostal'),
-      pais: texto(dom, 'pais'),
-    ),
+    ocupacion: opcional(j, 'ocupacion'),
+    empresa: opcional(j, 'empresa'),
+    ingresoMensual: (ingreso as num?)?.toDouble(),
+    domicilio: dom is Map<String, dynamic>
+        ? Domicilio(
+            calle: texto(dom, 'calle'),
+            numeroExterior: texto(dom, 'numeroExterior'),
+            numeroInterior: opcional(dom, 'numeroInterior'),
+            colonia: texto(dom, 'colonia'),
+            municipio: texto(dom, 'municipio'),
+            estado: texto(dom, 'estado'),
+            codigoPostal: texto(dom, 'codigoPostal'),
+            pais: texto(dom, 'pais'),
+          )
+        : null,
     cuentas: cuentas is List
         ? cuentas
               .whereType<Map<String, dynamic>>()
@@ -128,12 +130,15 @@ Perfil perfilDesdeJson(Map<String, dynamic> j) {
                 final id = c['id'];
                 final numero = c['numeroCuenta'];
                 final saldo = c['saldo'];
-                if (id is! int || numero is! String || saldo is! num) return null;
+                if (id is! int || numero is! String || saldo is! num) {
+                  return null;
+                }
                 return Cuenta(
                   id: id,
                   numeroCuenta: numero,
                   saldo: saldo.toDouble(),
-                  activa: c['estaActiva'] == true,                );
+                  activa: c['estaActiva'] == true,
+                );
               })
               .whereType<Cuenta>()
               .toList(growable: false)

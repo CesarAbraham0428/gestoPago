@@ -23,7 +23,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -36,9 +35,8 @@ class CuentaServiceTest {
     private final ClientesRepository clientes = mock(ClientesRepository.class);
     private final UsuarioRepository usuarios = mock(UsuarioRepository.class);
     private final EntityManager em = mock(EntityManager.class);
-    private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private final CuentaService service = new CuentaService(cuentas, clientes, em,
-            new AutorizacionService(usuarios), encoder, new PinAutorizacionService(encoder));
+            new AutorizacionService(usuarios));
     private Usuario usuario;
 
     @BeforeEach
@@ -82,6 +80,17 @@ class CuentaServiceTest {
         assertEquals(9, resultado.datos().get(0).clienteId());
         assertEquals(BigDecimal.TEN, resultado.datos().get(0).saldo());
         verify(cuentas).consultar(isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
+    }
+
+    @Test
+    void administradorConElFiltroPropiasSoloVeSusCuentas() {
+        usuario.getCliente().setRol(Rol.Administrador);
+        when(cuentas.consultar(eq(true), isNull(), isNull(), eq(3), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of()));
+
+        service.consultar(new CuentaConsultaRequest(true, null, null, 0, 20, true), 7);
+
+        verify(cuentas).consultar(eq(true), isNull(), isNull(), eq(3), any(Pageable.class));
     }
 
     @Test

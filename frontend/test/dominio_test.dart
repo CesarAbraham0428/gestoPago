@@ -48,7 +48,7 @@ SolicitudCompra _solicitud() => SolicitudCompra(
   producto: _producto(),
   numeroCuenta: '123456789012345678',
   monto: 50,
-  pin: '1234',
+  codigoOtp: '123456',
 );
 
 void main() {
@@ -79,7 +79,7 @@ void main() {
     test('correo', () {
       expect(ValidadoresCredenciales.correo(null), isNotNull);
       expect(ValidadoresCredenciales.correo('  '), isNotNull);
-      expect(ValidadoresCredenciales.correo('sin-arroba'), contains('Revisa'));
+      expect(ValidadoresCredenciales.correo('sin-arroba'), contains('Falta la @'));
       expect(ValidadoresCredenciales.correo('${'a' * 100}@b.com'), isNotNull);
       expect(ValidadoresCredenciales.correo('ana@example.com'), isNull);
     });
@@ -118,21 +118,15 @@ void main() {
       expect(ValidadoresCompra.monto('10.50'), isNull);
     });
 
-    test('pin', () {
-      expect(ValidadoresCompra.pin(null), isNotNull);
-      expect(ValidadoresCompra.pin(''), isNotNull);
-      expect(ValidadoresCompra.pin('12'), contains('4 a 6'));
-      expect(ValidadoresCompra.pin('1234'), isNull);
-    });
   });
 
   group('Producto', () {
-    test('tipo de compra, categoría, monto fijo y comisión', () {
+    test('tipo de compra, tipo de servicio, monto fijo y comisión', () {
       final recarga = _producto();
       expect(recarga.clave, '7-9');
       expect(recarga.tipoCompra, TipoCompra.recarga);
-      expect(recarga.categoria, CategoriaProducto.recargas);
-      expect(recarga.categoria.etiqueta, 'Recargas');
+      expect(recarga.tipoServicio, 0);
+      expect(etiquetaTipoServicio(recarga.tipoServicio), 'Otros');
       expect(recarga.montoFijo, 50);
       expect(recarga.comision, 0);
       expect(recarga.disponibleParaCompra, isTrue);
@@ -140,12 +134,13 @@ void main() {
 
       final tarjeta = _producto(idCat: 10);
       expect(tarjeta.esCanjeable, isTrue);
-      expect(tarjeta.categoria, CategoriaProducto.tarjetas);
+      expect(etiquetaTipoServicio(tarjeta.tipoServicio), 'Servicios de prepago');
       expect(_producto(idCat: 11).esCanjeable, isTrue);
 
       final servicio = _producto(tipoFront: 2, precio: 8);
       expect(servicio.tipoCompra, TipoCompra.pagoServicio);
-      expect(servicio.categoria, CategoriaProducto.servicios);
+      expect(etiquetaTipoServicio(2), 'Telcel');
+      expect(etiquetaTipoServicio(99), 'Tipo 99');
       expect(servicio.montoFijo, isNull);
       expect(servicio.comision, 8);
       expect(_producto(tipoFront: 2, precio: null).comision, 0);
@@ -153,7 +148,6 @@ void main() {
       final sinPrecio = _producto(precio: null);
       expect(sinPrecio.tipoCompra, TipoCompra.noDisponible);
       expect(sinPrecio.disponibleParaCompra, isFalse);
-      expect(sinPrecio.categoria, CategoriaProducto.otros);
       expect(_producto(precio: 0).tipoCompra, TipoCompra.noDisponible);
       expect(_producto(tipoFront: 3).tipoCompra, TipoCompra.noDisponible);
     });
@@ -233,7 +227,7 @@ void main() {
         producto: _producto(tipoFront: 2, precio: 3),
         numeroCuenta: '123456789012345678',
         monto: 100,
-        pin: '9876',
+        codigoOtp: '123456',
       );
       expect(s.total, 103);
       expect(s.toString(), isNot(contains('9876')));
@@ -324,9 +318,9 @@ void main() {
       expect((p500 as ErrorDeComunicacion).resultadoIncierto, isTrue);
 
       final p422 = await ejecutar(
-        () async => throw const ApiException(422, 'PIN incorrecto'),
+        () async => throw const ApiException(422, 'Saldo insuficiente'),
       );
-      expect((p422 as CompraRechazada).mensaje, 'PIN incorrecto');
+      expect((p422 as CompraRechazada).mensaje, 'Saldo insuficiente');
     });
 
     test('fallos de conexión y errores inesperados son inciertos', () async {

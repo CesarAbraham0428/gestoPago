@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/authentication/application/sesion_controller.dart';
 import 'package:frontend/authentication/domain/entities/desafio_verificacion.dart';
+import 'package:frontend/authentication/domain/entities/evento_sesion.dart';
 import 'package:frontend/authentication/domain/entities/sesion.dart';
 import 'package:frontend/authentication/domain/ports/almacen_sesion.dart';
 import 'package:frontend/authentication/domain/ports/autenticacion_gateway.dart';
@@ -57,7 +58,7 @@ class _Gateway implements AutenticacionGateway {
   }
 
   @override
-  Stream<String> cierresDeSesion() => Stream<String>.multi((_) {});
+  Stream<EventoSesion> eventos() => Stream<EventoSesion>.multi((_) {});
 }
 
 class _Almacen implements AlmacenSesion {
@@ -332,6 +333,30 @@ void main() {
       expect(c.error, contains('historial'));
     });
 
+    test('recargar silencioso conserva la lista a la vista, sin estado de carga', () async {
+      final c = HistorialController(
+        _Pagos([
+          _pagina(0, 1, ['A']),
+          _pagina(0, 1, ['A', 'B']),
+          const ConexionException('Sin red'),
+        ]),
+      );
+      final estados = <EstadoHistorial>[];
+      c.addListener(() => estados.add(c.estado));
+      await c.recargar(silencioso: true); // aún sin datos: carga normal
+      expect(estados, [EstadoHistorial.cargando, EstadoHistorial.listo]);
+
+      estados.clear();
+      await c.recargar(silencioso: true);
+      expect(estados, everyElement(EstadoHistorial.listo));
+      expect(c.compras.map((e) => e.upc), ['A', 'B']);
+
+      await c.recargar(silencioso: true); // un fallo no borra lo que se ve
+      expect(c.estado, EstadoHistorial.listo);
+      expect(c.error, isNull);
+      expect(c.compras.length, 2);
+    });
+
     test('recargar se ignora si ya está cargando y limpiar reinicia', () async {
       final repo = _Pagos([
         _pagina(0, 1, ['A']),
@@ -351,9 +376,9 @@ void main() {
 
   group('CatalogoController', () {
     final productos = [
-      _p('Recarga 50', 'Telcel', 1),
-      _p('Recarga 100', 'AT&T', 2),
-      _p('Luz', 'CFE', 3, tipo: 2, precio: 5),
+      _p('Recarga 50', 'Telcel', 1, cat: 2),
+      _p('Recarga 100', 'AT&T', 2, cat: 3),
+      _p('Luz', 'CFE', 3, tipo: 2, precio: 5, cat: 5),
       _p('Gift card', 'Amazon', 4, cat: 10),
       _p('Sin precio', 'Ñandú', 5, precio: null),
     ];
@@ -368,11 +393,7 @@ void main() {
       expect(c.soloDisponibles, isTrue);
       expect(c.porClave('1-1')?.nombre, 'Recarga 50');
       expect(c.porClave('9-9'), isNull);
-      expect(c.categoriasPresentes, [
-        CategoriaProducto.recargas,
-        CategoriaProducto.tarjetas,
-        CategoriaProducto.servicios,
-      ]);
+      expect(c.tiposPresentes, [2, 3, 5, 10]);
 
       await c.cargar(); // ya cargado: no vuelve a pedir
       expect(repo.llamadas, 1);
@@ -388,16 +409,17 @@ void main() {
       expect(c.visibles.single.servicio, 'Ñandú');
 
       c.buscar('');
-      c.filtrarCategoria(CategoriaProducto.otros);
-      expect(c.categoria, CategoriaProducto.otros);
+      c.filtrarTipo(0);
+      expect(c.tiposPresentes, [2, 3, 5, 10, 0]); // "Otros" al final
+      expect(c.tipo, 0);
       expect(c.visibles.single.nombre, 'Sin precio');
       c.alternarSoloDisponibles(true); // "otros" ya no existe: se limpia
-      expect(c.categoria, isNull);
+      expect(c.tipo, isNull);
 
-      c.filtrarCategoria(CategoriaProducto.recargas);
-      c.alternarSoloDisponibles(true); // la categoría sigue presente
-      expect(c.categoria, CategoriaProducto.recargas);
-      expect(c.visibles.length, 2);
+      c.filtrarTipo(2);
+      c.alternarSoloDisponibles(true); // el tipo sigue presente
+      expect(c.tipo, 2);
+      expect(c.visibles.single.nombre, 'Recarga 50');
     });
 
     test('errores y limpiar', () async {

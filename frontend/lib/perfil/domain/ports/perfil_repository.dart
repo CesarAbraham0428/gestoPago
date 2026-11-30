@@ -11,11 +11,6 @@ abstract interface class PerfilRepository {
     required Map<String, Object?> cambios,
   });
 
-  /// Cambia el PIN de autorización de la cuenta. [pinActual] solo hace falta
-  /// si la cuenta ya tiene uno.
-  Future<void> cambiarPin({
-    required String numeroCuenta,
-    String? pinActual,
-    required String pinNuevo,
-  });
+  /// Cambia la contraseña del usuario autenticado. El servidor cierra su sesión.
+  Future<void> cambiarPassword({required String actual, required String nueva});
 }

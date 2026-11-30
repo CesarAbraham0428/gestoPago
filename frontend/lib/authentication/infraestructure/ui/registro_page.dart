@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../core/catalogos/catalogos.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/ui/aviso_tecleo.dart';
 import '../../../core/ui/marco_acceso.dart';
+import '../../../core/ui/requisito_password.dart';
+import '../../../core/ui/selector_catalogo.dart';
 import '../../../core/ui/widgets_estado.dart';
+import '../../../core/validation/texto_seguro.dart';
 import '../../../perfil/domain/entities/perfil.dart' show estadosCiviles;
 import '../../domain/ports/registro_gateway.dart';
 import '../../domain/validadores_registro.dart';
@@ -17,6 +22,7 @@ typedef _Paso = ({
   IconData icono,
   Color color,
   Color tenue,
+  bool opcional,
 });
 
 const List<_Paso> _pasos = [
@@ -27,6 +33,7 @@ const List<_Paso> _pasos = [
     icono: Icons.person_outline,
     color: AppColors.turquesa,
     tenue: AppColors.turquesaTenue,
+    opcional: false,
   ),
   (
     titulo: 'Tu identidad',
@@ -35,22 +42,25 @@ const List<_Paso> _pasos = [
     icono: Icons.badge_outlined,
     color: AppColors.indigo,
     tenue: AppColors.indigoTenue,
+    opcional: false,
   ),
   (
     titulo: 'Tu empresa',
-    subtitulo: 'Dónde trabajas y cuánto ingresas al mes.',
+    subtitulo: 'Opcional: dónde trabajas y cuánto ingresas.',
     etiqueta: 'Empresa',
     icono: Icons.business_center_outlined,
     color: AppColors.azul,
     tenue: AppColors.azulTenue,
+    opcional: true,
   ),
   (
     titulo: 'Tu domicilio',
-    subtitulo: 'Dónde vives actualmente.',
+    subtitulo: 'Opcional: si lo capturas, llena todos los campos.',
     etiqueta: 'Domicilio',
     icono: Icons.home_outlined,
     color: AppColors.coral,
     tenue: AppColors.coralTenue,
+    opcional: true,
   ),
   (
     titulo: 'Acceso a tu cuenta',
@@ -59,20 +69,24 @@ const List<_Paso> _pasos = [
     icono: Icons.lock_outline,
     color: AppColors.ciruela,
     tenue: AppColors.ciruelaTenue,
+    opcional: false,
   ),
 ];
 
 /// Pantalla para crear una cuenta (adaptador de entrada), en cinco pasos:
-/// nombre, identidad, empresa, domicilio y acceso. Cada paso cabe en pantalla. El servidor crea además la
+/// nombre, identidad, empresa, domicilio y acceso. Empresa y domicilio son opcionales (se pueden omitir y
+/// completar después en "Editar perfil"). Cada paso cabe en pantalla. El servidor crea además la
 /// cuenta bancaria del usuario, ligada a él y con saldo cero.
 class RegistroPage extends StatefulWidget {
   const RegistroPage({
     super.key,
     required this.registro,
+    required this.catalogos,
     required this.alVolver,
   });
 
   final RegistroGateway registro;
+  final CatalogosRepository catalogos;
 
   /// Regresa al login (desde el enlace o al terminar el registro).
   final VoidCallback alVolver;
@@ -112,11 +126,29 @@ class _RegistroPageState extends State<RegistroPage> {
   /// Paso "Datos" (CURP, RFC y teléfono): se comprueba aquí que no estén repetidos.
   static const _pasoDatos = 1;
 
+  /// Pasos opcionales y los campos que se vacían al omitirlos.
+  static const _pasoEmpresa = 2;
+  static const _pasoDomicilio = 3;
+  static const _camposEmpresa = ['empresa', 'ocupacion', 'ingresoMensual'];
+  static const _camposDomicilio = [
+    'calle',
+    'numeroExterior',
+    'numeroInterior',
+    'colonia',
+    'municipio',
+    'estado',
+    'codigoPostal',
+  ];
+
   /// Campo de la API -> campo del formulario y aviso cuando ya tiene cuenta.
   static const _repetidoEn = {
     'curp': ('curp', 'Esta CURP ya está registrada.'),
     'rfc': ('rfc', 'Este RFC ya está registrado.'),
     'telefonoMovil': ('telefonoMovil', 'Este teléfono ya está registrado.'),
+    'telefonoAlternativo': (
+      'telefonoAlternativo',
+      'Este número es el móvil de otra cuenta.',
+    ),
     'correoElectronico': (
       'correo',
       'Este correo ya está registrado. Inicia sesión o usa otro.',
@@ -134,16 +166,23 @@ class _RegistroPageState extends State<RegistroPage> {
   String? _sexo;
   String? _estadoCivil;
   bool _ocultar = true;
+  bool _ocultarConfirmacion = true;
   bool _enviando = false;
+  bool _intentoContinuar = false;
   bool _creada = false;
   double _altoMinimo = 0;
   String? _error;
+  Catalogos _listas = const Catalogos();
 
   @override
   void initState() {
     super.initState();
-    _c['nacionalidad']!.text = 'Mexicana';
-    _c['pais']!.text = 'México';
+    // Sin listas (servidor sin respuesta) solo se ofrecen los valores por omisión; registrar fallaría igual.
+    widget.catalogos.obtener().then((c) {
+      if (mounted) setState(() => _listas = c);
+    }, onError: (_) {});
+    _c['nacionalidad']!.text = nacionalidadPorOmision;
+    _c['pais']!.text = paisPorOmision;
   }
 
   @override
@@ -175,19 +214,24 @@ class _RegistroPageState extends State<RegistroPage> {
       'correoElectronico': _t('correo'),
       'telefonoMovil': _t('telefonoMovil'),
       'telefonoAlternativo': _opcional('telefonoAlternativo'),
-      'ocupacion': _t('ocupacion'),
-      'empresa': _t('empresa'),
-      'ingresoMensual': parseMonto(_t('ingresoMensual')),
-      'domicilio': {
-        'calle': _t('calle'),
-        'numeroExterior': _t('numeroExterior'),
-        'numeroInterior': _opcional('numeroInterior'),
-        'colonia': _t('colonia'),
-        'municipio': _t('municipio'),
-        'estado': _t('estado'),
-        'codigoPostal': _t('codigoPostal'),
-        'pais': _t('pais'),
-      },
+      // Empresa y domicilio se pueden omitir: vacíos viajan como null.
+      'ocupacion': _opcional('ocupacion'),
+      'empresa': _opcional('empresa'),
+      'ingresoMensual': _opcional('ingresoMensual') == null
+          ? null
+          : parseMonto(_t('ingresoMensual')),
+      'domicilio': _opcional('calle') == null
+          ? null
+          : {
+              'calle': _t('calle'),
+              'numeroExterior': _t('numeroExterior'),
+              'numeroInterior': _opcional('numeroInterior'),
+              'colonia': _t('colonia'),
+              'municipio': _t('municipio'),
+              'estado': _t('estado'),
+              'codigoPostal': _t('codigoPostal'),
+              'pais': _t('pais'),
+            },
       'password': _c['password']!.text,
     };
   }
@@ -207,12 +251,15 @@ class _RegistroPageState extends State<RegistroPage> {
       'curp': _t('curp').toUpperCase(),
       'rfc': _t('rfc').toUpperCase(),
       'telefonoMovil': _t('telefonoMovil'),
+      if (_t('telefonoAlternativo').isNotEmpty)
+        'telefonoAlternativo': _t('telefonoAlternativo'),
     },
     final p when p == _pasos.length - 1 => {'correoElectronico': _t('correo')},
     _ => const {},
   };
 
   Future<void> _siguiente() async {
+    _intentoContinuar = true;
     if (_enviando || !(_claves[_paso].currentState?.validate() ?? false)) {
       return;
     }
@@ -221,6 +268,7 @@ class _RegistroPageState extends State<RegistroPage> {
     if (comprobar.isEmpty && !ultimo) {
       setState(() {
         _paso++;
+        _intentoContinuar = false;
         _error = null;
       });
       return;
@@ -246,7 +294,12 @@ class _RegistroPageState extends State<RegistroPage> {
         return;
       }
       if (!ultimo) {
-        if (mounted) setState(() => _paso++);
+        if (mounted) {
+          setState(() {
+            _paso++;
+            _intentoContinuar = false;
+          });
+        }
         return;
       }
       await widget.registro.registrar(_datos());
@@ -264,8 +317,24 @@ class _RegistroPageState extends State<RegistroPage> {
     }
   }
 
+  /// Salta un paso opcional: se vacían sus campos para que no viaje nada de él.
+  void _omitir() {
+    final campos = _paso == _pasoEmpresa ? _camposEmpresa : _camposDomicilio;
+    for (final k in campos) {
+      _c[k]!.clear();
+    }
+    if (_paso == _pasoDomicilio) _c['pais']!.text = paisPorOmision;
+    _claves[_paso].currentState?.reset();
+    setState(() {
+      _paso++;
+      _intentoContinuar = false;
+      _error = null;
+    });
+  }
+
   void _atras() => setState(() {
     _paso--;
+    _intentoContinuar = false;
     _error = null;
   });
 
@@ -438,6 +507,13 @@ class _RegistroPageState extends State<RegistroPage> {
                         : Text(ultimo ? 'Crear mi cuenta' : 'Continuar'),
                   ),
                 ),
+                if (p.opcional) ...[
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _enviando ? null : _omitir,
+                    child: const Text('Omitir'),
+                  ),
+                ],
               ],
             ),
           ],
@@ -453,7 +529,8 @@ class _RegistroPageState extends State<RegistroPage> {
       _campo(
         'primerNombre',
         'Primer nombre',
-        validator: ValidadoresRegistro.nombre,
+        validator: (v) => ValidadoresRegistro.nombre(v, min: 3),
+        letras: true,
         max: 50,
         capitalizar: TextCapitalization.words,
         hints: [AutofillHints.givenName],
@@ -461,7 +538,8 @@ class _RegistroPageState extends State<RegistroPage> {
       _campo(
         'segundoNombre',
         'Segundo nombre (opcional)',
-        validator: (v) => ValidadoresRegistro.nombre(v, opcional: true),
+        validator: (v) => ValidadoresRegistro.nombre(v, opcional: true, min: 3),
+        letras: true,
         max: 50,
         capitalizar: TextCapitalization.words,
       ),
@@ -471,6 +549,7 @@ class _RegistroPageState extends State<RegistroPage> {
         'apellidoPaterno',
         'Apellido paterno',
         validator: ValidadoresRegistro.nombre,
+        letras: true,
         max: 50,
         capitalizar: TextCapitalization.words,
         hints: [AutofillHints.familyName],
@@ -479,6 +558,7 @@ class _RegistroPageState extends State<RegistroPage> {
         'apellidoMaterno',
         'Apellido materno',
         validator: ValidadoresRegistro.nombre,
+        letras: true,
         max: 50,
         capitalizar: TextCapitalization.words,
       ),
@@ -509,12 +589,14 @@ class _RegistroPageState extends State<RegistroPage> {
         _estadoCivil,
         estadosCiviles,
         (v) => setState(() => _estadoCivil = v),
+        opcional: true,
       ),
-      _campo(
-        'nacionalidad',
-        'Nacionalidad',
-        validator: (v) => ValidadoresRegistro.requerido(v, max: 100),
-        max: 100,
+      SelectorCatalogo(
+        key: const ValueKey('reg-nacionalidad'),
+        controlador: _c['nacionalidad']!,
+        etiqueta: 'Nacionalidad',
+        opciones: _listas.nacionalidades,
+        habilitado: !_enviando,
       ),
     ]),
     _fila([
@@ -549,10 +631,12 @@ class _RegistroPageState extends State<RegistroPage> {
       _campo(
         'telefonoAlternativo',
         'Teléfono alternativo (opcional)',
-        validator: (v) => ValidadoresRegistro.telefono(v, opcional: true),
+        validator: (v) =>
+            ValidadoresRegistro.telefonoAlternativo(v, _t('telefonoMovil')),
         max: 10,
         teclado: TextInputType.phone,
         soloDigitos: true,
+        unico: true,
       ),
     ]),
   ]);
@@ -560,99 +644,123 @@ class _RegistroPageState extends State<RegistroPage> {
   Widget _empresa() => _Columna(gap: _gap, [
     _campo(
       'empresa',
-      'Empresa donde trabajas',
-      validator: ValidadoresRegistro.requerido,
-      max: 250,
+      'Empresa donde trabajas (opcional)',
+      validator: ValidadoresRegistro.empresa,
+      opcional: true,
+      espacios: true,
+      letras: true,
+      max: 50,
       capitalizar: TextCapitalization.words,
       hints: [AutofillHints.organizationName],
     ),
     _fila([
-      _campo(
-        'ocupacion',
-        'Ocupación o puesto',
-        validator: ValidadoresRegistro.requerido,
-        max: 250,
-        capitalizar: TextCapitalization.sentences,
-        hints: [AutofillHints.jobTitle],
+      SelectorCatalogo(
+        key: const ValueKey('reg-ocupacion'),
+        controlador: _c['ocupacion']!,
+        etiqueta: 'Ocupación (opcional)',
+        opciones: _listas.ocupaciones,
+        habilitado: !_enviando,
+        opcional: true,
       ),
       _campo(
         'ingresoMensual',
-        'Ingreso mensual (MXN)',
-        validator: ValidadoresRegistro.ingreso,
-        max: 17,
-        teclado: const TextInputType.numberWithOptions(decimal: true),
+        'Ingreso mensual (opcional)',
+        validator: (v) => ValidadoresRegistro.ingreso(v, entero: true),
+        opcional: true,
+        soloDigitos: true, // sin punto decimal: solo pesos enteros
+        max: 16,
+        teclado: TextInputType.number,
         prefijo: r'$ ',
       ),
     ]),
   ]);
 
-  Widget _domicilio() => _Columna(gap: _gap, [
-    _fila(
-      flex: [4, 2, 3],
-      minAncho: 460,
-      [
-        _campo(
-          'calle',
-          'Calle',
-          validator: ValidadoresRegistro.requerido,
-          max: 1000,
-          capitalizar: TextCapitalization.words,
-          hints: [AutofillHints.streetAddressLine1],
-        ),
-        _campo(
-          'numeroExterior',
-          'Exterior',
-          validator: (v) => ValidadoresRegistro.requerido(v, max: 50),
-          max: 50,
-        ),
-        _campo('numeroInterior', 'Interior (opcional)', max: 50),
-      ],
+  // Más separación que en otros pasos: apilados, sus etiquetas flotantes quedaban pegadas.
+  Widget _domicilio() => _Columna(gap: _gap + 6, [
+    // La calle va sola: compartir fila con los números dejaba las etiquetas cortadas.
+    _campo(
+      'calle',
+      'Calle',
+      validator: ValidadoresRegistro.textoDomicilio,
+      opcional: true,
+      espacios: true,
+      letras: true,
+      max: 100,
+      capitalizar: TextCapitalization.words,
+      hints: [AutofillHints.streetAddressLine1],
+    ),
+    _fila(minAncho: 360, [
+      _campo(
+        'numeroExterior',
+        'Número exterior',
+        validator: ValidadoresRegistro.numeroDomicilio,
+        opcional: true,
+        espacios: true,
+        max: 10,
+      ),
+      _campo(
+        'numeroInterior',
+        'Número interior (opcional)',
+        validator: (v) =>
+            ValidadoresRegistro.numeroDomicilio(v, opcional: true),
+        espacios: true,
+        max: 10,
+      ),
+    ]),
+    _campo(
+      'colonia',
+      'Colonia',
+      validator: ValidadoresRegistro.textoDomicilio,
+      opcional: true,
+      espacios: true,
+      letras: true,
+      max: 100,
+      capitalizar: TextCapitalization.words,
     ),
     _fila(
-      flex: [3, 2],
+      flex: [2, 3],
+      minAncho: 360,
       [
-        _campo(
-          'colonia',
-          'Colonia',
-          validator: ValidadoresRegistro.requerido,
-          max: 1000,
-          capitalizar: TextCapitalization.words,
-        ),
         _campo(
           'codigoPostal',
           'Código postal',
           validator: ValidadoresRegistro.codigoPostal,
+          opcional: true,
           max: 5,
           teclado: TextInputType.number,
           soloDigitos: true,
           hints: [AutofillHints.postalCode],
         ),
+        SelectorCatalogo(
+          key: const ValueKey('reg-pais'),
+          controlador: _c['pais']!,
+          etiqueta: 'País',
+          opciones: _listas.paises,
+          habilitado: !_enviando,
+        ),
       ],
     ),
-    _fila(minAncho: 460, [
-      _campo(
-        'municipio',
-        'Municipio',
-        validator: ValidadoresRegistro.requerido,
-        max: 250,
-        capitalizar: TextCapitalization.words,
-      ),
-      _campo(
-        'estado',
-        'Estado',
-        validator: ValidadoresRegistro.requerido,
-        max: 250,
-        capitalizar: TextCapitalization.words,
-        hints: [AutofillHints.addressState],
-      ),
-      _campo(
-        'pais',
-        'País',
-        validator: (v) => ValidadoresRegistro.requerido(v, max: 100),
-        max: 100,
-        hints: [AutofillHints.countryName],
-      ),
-    ]),
+    _campo(
+      'municipio',
+      'Municipio',
+      validator: ValidadoresRegistro.textoDomicilio,
+      opcional: true,
+      espacios: true,
+      letras: true,
+      max: 100,
+      capitalizar: TextCapitalization.words,
+    ),
+    _campo(
+      'estado',
+      'Estado',
+      validator: ValidadoresRegistro.textoDomicilio,
+      opcional: true,
+      espacios: true,
+      letras: true,
+      max: 100,
+      capitalizar: TextCapitalization.words,
+      hints: [AutofillHints.addressState],
+    ),
   ]);
 
   Widget _acceso() => AutofillGroup(
@@ -660,11 +768,13 @@ class _RegistroPageState extends State<RegistroPage> {
       _campo(
         'correo',
         'Correo electrónico',
-        validator: ValidadoresRegistro.correo,
+        validator: (v) => ValidadoresRegistro.correo(v, soloComunes: true),
         max: 100,
         unico: true,
+        seguro: false, // lleva @ y puntos; `correo` rechaza símbolos peligrosos
         teclado: TextInputType.emailAddress,
         hints: [AutofillHints.email],
+        icono: Icons.mail_outline,
       ),
       _fila([
         TextFormField(
@@ -674,7 +784,10 @@ class _RegistroPageState extends State<RegistroPage> {
           autofillHints: const [AutofillHints.newPassword],
           enableSuggestions: false,
           autocorrect: false,
-          inputFormatters: [LengthLimitingTextInputFormatter(72)],
+          inputFormatters: [LengthLimitingTextInputFormatter(12)],
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          // Reconstruye la página para que la confirmación se revalide con la nueva contraseña.
+          onChanged: (_) => setState(() {}),
           decoration: InputDecoration(
             labelText: 'Contraseña',
             suffixIcon: IconButton(
@@ -693,12 +806,28 @@ class _RegistroPageState extends State<RegistroPage> {
         TextFormField(
           key: const ValueKey('reg-confirmacion'),
           controller: _c['confirmacion'],
-          obscureText: _ocultar,
+          obscureText: _ocultarConfirmacion,
           autofillHints: const [AutofillHints.newPassword],
           enableSuggestions: false,
           autocorrect: false,
-          inputFormatters: [LengthLimitingTextInputFormatter(72)],
-          decoration: const InputDecoration(labelText: 'Confirmar contraseña'),
+          inputFormatters: [LengthLimitingTextInputFormatter(12)],
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          decoration: InputDecoration(
+            labelText: 'Confirmar contraseña',
+            suffixIcon: IconButton(
+              tooltip: _ocultarConfirmacion
+                  ? 'Mostrar confirmación'
+                  : 'Ocultar confirmación',
+              icon: Icon(
+                _ocultarConfirmacion
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 20,
+              ),
+              onPressed: () =>
+                  setState(() => _ocultarConfirmacion = !_ocultarConfirmacion),
+            ),
+          ),
           validator: (v) =>
               ValidadoresRegistro.confirmacion(v, _c['password']!.text),
           onFieldSubmitted: (_) => _siguiente(),
@@ -712,7 +841,7 @@ class _RegistroPageState extends State<RegistroPage> {
           children: [
             for (final (texto, cumple)
                 in ValidadoresRegistro.requisitosPassword(_c['password']!.text))
-              _Requisito(texto: texto, cumple: cumple),
+              RequisitoPassword(texto: texto, cumple: cumple),
           ],
         ),
       ),
@@ -736,49 +865,89 @@ class _RegistroPageState extends State<RegistroPage> {
     bool soloDigitos = false,
     bool mayusculas = false,
     bool unico = false,
+    bool seguro = true,
+    bool espacios = false,
+    bool letras = false,
+    bool monto = false,
     List<String> hints = const [],
     String? prefijo,
-  }) => TextFormField(
-    key: ValueKey('reg-$nombre'),
-    controller: _c[nombre],
-    readOnly:
-        _enviando, // no `enabled`: ver el login (en web se pierde el foco)
-    keyboardType: teclado,
-    textCapitalization: mayusculas
-        ? TextCapitalization.characters
-        : capitalizar,
-    autofillHints: hints,
-    inputFormatters: [
-      LengthLimitingTextInputFormatter(max),
-      if (soloDigitos) FilteringTextInputFormatter.digitsOnly,
-      if (mayusculas)
-        TextInputFormatter.withFunction(
-          (_, n) => n.copyWith(text: n.text.toUpperCase()),
-        ),
-    ],
-    decoration: InputDecoration(labelText: etiqueta, prefixText: prefijo),
-    // Los datos únicos se revalidan al editarlos para quitar el aviso de "repetido".
-    autovalidateMode: unico ? AutovalidateMode.onUserInteraction : null,
-    validator: unico
-        ? (v) => validator?.call(v) ?? _avisoRepetido(nombre, v)
-        : validator,
+    IconData? icono,
+    bool opcional = false,
+  }) => AvisoTecleo(
+    builder: (avisar) => TextFormField(
+      key: ValueKey('reg-$nombre'),
+      controller: _c[nombre],
+      readOnly:
+          _enviando, // no `enabled`: ver el login (en web se pierde el foco)
+      keyboardType: teclado,
+      textCapitalization: mayusculas
+          ? TextCapitalization.characters
+          : capitalizar,
+      autofillHints: hints,
+      // Lo que se descarta al teclear se explica bajo el campo (AvisoTecleo).
+      inputFormatters: [
+        if (monto)
+          TextoSeguro.monto(max: max, alRechazar: avisar)
+        else if (soloDigitos)
+          TextoSeguro.soloNumeros(max: max, alRechazar: avisar)
+        else if (seguro)
+          TextoSeguro.formato(
+            espacios: espacios,
+            numeros: !letras,
+            max: max,
+            alRechazar: avisar,
+          )
+        else
+          LengthLimitingTextInputFormatter(max),
+        if (mayusculas)
+          TextInputFormatter.withFunction(
+            (_, n) => n.copyWith(text: n.text.toUpperCase()),
+          ),
+      ],
+      decoration: InputDecoration(
+        labelText: etiqueta,
+        prefixText: prefijo,
+        prefixIcon: icono == null ? null : Icon(icono, color: AppColors.marca),
+      ),
+      // Se valida mientras se escribe (sin esperar a "Continuar"); los datos únicos además
+      // se revalidan al editarlos para quitar el aviso de "repetido".
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      validator: unico
+          ? (v) => validator?.call(v) ?? _avisoRepetido(nombre, v)
+          : opcional
+          // Vacío solo falla si el paso exige completarse (ver `_domicilioIncompleto`).
+          ? (v) => (v ?? '').trim().isEmpty && !_domicilioIncompleto
+                ? null
+                : validator?.call(v)
+          : validator,
+    ),
   );
+
+  /// El domicilio es todo o nada: tras pulsar "Continuar", si se llenó algún campo
+  /// se piden los demás. Sin eso, un domicilio a medias se descartaría en silencio.
+  bool get _domicilioIncompleto =>
+      _paso == _pasoDomicilio &&
+      _intentoContinuar &&
+      _camposDomicilio.any((k) => _t(k).isNotEmpty);
 
   Widget _desplegable(
     String etiqueta,
     String? valor,
     List<String> opciones,
-    ValueChanged<String?> alCambiar,
-  ) => DropdownButtonFormField<String>(
+    ValueChanged<String?> alCambiar, {
+    bool opcional = false,
+  }) => DropdownButtonFormField<String>(
     key: ValueKey('reg-$etiqueta'),
     initialValue: valor,
     isExpanded: true,
-    decoration: InputDecoration(labelText: etiqueta),
+    decoration: InputDecoration(
+      labelText: opcional ? '$etiqueta (opcional)' : etiqueta,
+    ),
     items: [
       for (final o in opciones) DropdownMenuItem(value: o, child: Text(o)),
     ],
     onChanged: _enviando ? null : alCambiar,
-    validator: (v) => v == null ? 'Selecciona una opción.' : null,
+    validator: (v) => v == null && !opcional ? 'Selecciona una opción.' : null,
   );
 
   /// Campos lado a lado (con [flex] como pesos) cuando el ancho llega a
@@ -791,7 +960,7 @@ class _RegistroPageState extends State<RegistroPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (var i = 0; i < hijos.length; i++) ...[
-                if (i > 0) const SizedBox(width: 12),
+                if (i > 0) const SizedBox(width: 16),
                 Expanded(flex: flex?[i] ?? 1, child: hijos[i]),
               ],
             ],
@@ -918,32 +1087,6 @@ class _Circulo extends StatelessWidget {
         size: 15,
         color: lleno ? Colors.white : AppColors.tintaSuave,
       ),
-    );
-  }
-}
-
-class _Requisito extends StatelessWidget {
-  const _Requisito({required this.texto, required this.cumple});
-  final String texto;
-  final bool cumple;
-
-  @override
-  Widget build(BuildContext context) {
-    final color = cumple ? AppColors.exito : AppColors.tintaSuave;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          cumple ? Icons.check_circle : Icons.radio_button_unchecked,
-          size: 15,
-          color: color,
-        ),
-        const SizedBox(width: 4),
-        Text(
-          texto,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: color),
-        ),
-      ],
     );
   }
 }

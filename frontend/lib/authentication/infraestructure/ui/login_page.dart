@@ -16,7 +16,8 @@ import '../../domain/validadores_credenciales.dart';
 
 /// Pantalla de acceso (adaptador de entrada). Las dos apps comparten esta
 /// pantalla: el formulario va centrado y, en pantallas amplias, dentro de una
-/// tarjeta. El acceso tiene dos pasos: credenciales y código enviado al correo.
+/// tarjeta. El acceso tiene dos pasos: credenciales y código de la app de
+/// autenticación (no se envía nada al correo).
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key, required this.sesion, this.alCrearCuenta});
 
@@ -233,7 +234,10 @@ class _PasoCredencialesState extends State<_PasoCredenciales>
                   inputFormatters: [LengthLimitingTextInputFormatter(100)],
                   decoration: const InputDecoration(
                     labelText: 'Correo electrónico',
-                    prefixIcon: Icon(Icons.mail_outline, color: AppColors.marca),
+                    prefixIcon: Icon(
+                      Icons.mail_outline,
+                      color: AppColors.marca,
+                    ),
                   ),
                   validator: ValidadoresCredenciales.correo,
                 ),
@@ -384,7 +388,9 @@ class _PasoCodigoState extends State<_PasoCodigo> with _EsperaPorLimite {
   Future<void> _confirmarCierreDeOtraSesion() async {
     final cerrar = await showDialog<bool>(
       context: context,
-      barrierColor: Colors.black.withValues(alpha: 0.72), // el fondo se atenúa para que solo se vea la alerta
+      barrierColor: Colors.black.withValues(
+        alpha: 0.72,
+      ), // el fondo se atenúa para que solo se vea la alerta
       builder: (dialogo) {
         final tema = Theme.of(dialogo).textTheme;
         return Dialog(
@@ -485,7 +491,9 @@ class _PasoCodigoState extends State<_PasoCodigo> with _EsperaPorLimite {
                             foregroundColor: Colors.white,
                           ),
                           onPressed: () => Navigator.of(dialogo).pop(true),
-                          child: const Text('Cerrar la otra sesión y continuar'),
+                          child: const Text(
+                            'Cerrar la otra sesión y continuar',
+                          ),
                         ),
                         TextButton(
                           onPressed: () => Navigator.of(dialogo).pop(false),
@@ -540,19 +548,31 @@ class _PasoCodigoState extends State<_PasoCodigo> with _EsperaPorLimite {
                   'Abre tu app de autenticación (Google Authenticator, '
                   'Microsoft Authenticator o Authy) y escribe el código de '
                   '6 dígitos de GestoPago.',
-                  style: tema.bodyMedium?.copyWith(
-                    color: AppColors.tintaSuave,
-                  ),
+                  style: tema.bodyMedium?.copyWith(color: AppColors.tintaSuave),
                   textAlign: TextAlign.center,
                 )
               else
                 _EnlaceDeApp(enrolamiento: enrolamiento),
               const SizedBox(height: 10),
-              Text(
-                'Tienes ${widget.desafio.vigencia.inMinutes} minutos para '
-                'terminar este paso.',
-                style: tema.bodySmall?.copyWith(color: AppColors.tintaSuave),
-                textAlign: TextAlign.center,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.timer_outlined,
+                    size: 16,
+                    color: AppColors.marca,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'El código cambia cada 30 segundos.',
+                      style: tema.bodySmall?.copyWith(
+                        color: AppColors.tintaSuave,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 20),
               if (_error != null) ...[
@@ -594,9 +614,11 @@ class _EnlaceDeApp extends StatelessWidget {
   final EnrolamientoTotp enrolamiento;
 
   /// "ABCD EFGH IJKL…": la clave en bloques de 4 es más fácil de copiar a mano.
-  String get _claveEnBloques => RegExp(
-    r'.{1,4}',
-  ).allMatches(enrolamiento.secreto).map((m) => m[0]).join(' ');
+  String get _claveEnBloques =>
+      RegExp(r'.{1,4}')
+          .allMatches(enrolamiento.secreto)
+          .map((m) => m[0])
+          .join(' ');
 
   @override
   Widget build(BuildContext context) {

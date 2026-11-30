@@ -24,6 +24,7 @@ import com.proyecto.servicios.repositorys.sf.CuentaRepository;
 import com.proyecto.servicios.repositorys.sf.DomicilioRepository;
 import com.proyecto.servicios.repositorys.sf.UsuarioRepository;
 import com.proyecto.servicios.service.AutorizacionService;
+import com.proyecto.servicios.service.CatalogoService;
 import com.proyecto.servicios.service.ClienteService;
 import com.proyecto.servicios.service.exception.ClienteNoEncontradoException;
 import com.proyecto.servicios.service.exception.CorreoDuplicadoException;
@@ -43,6 +44,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -61,7 +63,6 @@ import org.springframework.transaction.annotation.Transactional;
 public class ClienteServiceImpl implements ClienteService {
 
     private static final ZoneId ZONA = ZoneId.of("America/Mexico_City");
-    private static final String DOMICILIO_NO_ENCONTRADO = "Domicilio no encontrado";
 
     private final ClientesRepository clientes;
     private final DomicilioRepository domicilios;
@@ -72,10 +73,12 @@ public class ClienteServiceImpl implements ClienteService {
     private final ObjectMapper mapper;
     private final Validator validator;
     private final AutorizacionService autorizacion;
+    private final CatalogoService catalogos;
 
     public ClienteServiceImpl(ClientesRepository clientes, DomicilioRepository domicilios,
             CuentaRepository cuentas, UsuarioRepository usuarios, PasswordEncoder encoder, EntityManager em,
-            ObjectMapper mapper, Validator validator, AutorizacionService autorizacion) {
+            ObjectMapper mapper, Validator validator, AutorizacionService autorizacion,
+            CatalogoService catalogos) {
         this.clientes = clientes;
         this.domicilios = domicilios;
         this.cuentas = cuentas;
@@ -85,6 +88,7 @@ public class ClienteServiceImpl implements ClienteService {
         this.mapper = mapper;
         this.validator = validator;
         this.autorizacion = autorizacion;
+        this.catalogos = catalogos;
     }
 
     @Override
@@ -100,6 +104,9 @@ public class ClienteServiceImpl implements ClienteService {
         if (r.telefonoMovil() != null && clientes.existsByTelefonoMovil(r.telefonoMovil())) {
             duplicados.add(DatosDuplicadosException.TELEFONO);
         }
+        if (r.telefonoAlternativo() != null && clientes.existsByTelefonoMovil(r.telefonoAlternativo())) {
+            duplicados.add(DatosDuplicadosException.TELEFONO_ALTERNATIVO);
+        }
         if (r.correoElectronico() != null
                 && clientes.existsByCorreoElectronicoIgnoreCase(Texto.correo(r.correoElectronico()))) {
             duplicados.add(DatosDuplicadosException.CORREO);
@@ -112,11 +119,12 @@ public class ClienteServiceImpl implements ClienteService {
     public ClienteResponse registrar(ClienteRequest r) {
         PasswordValidator.validar(r.password());
         validarEdad(r.fechaNacimiento());
+        validarAlternativoDistinto(r.telefonoMovil(), r.telefonoAlternativo());
         String curp = Texto.identidad(r.curp());
         String rfc = Texto.identidad(r.rfc());
         String correo = Texto.correo(r.correoElectronico());
-        List<String> duplicados = datosDuplicados(
-                new ClienteDisponibilidadRequest(curp, rfc, r.telefonoMovil(), correo));
+        List<String> duplicados = datosDuplicados(new ClienteDisponibilidadRequest(
+                curp, rfc, r.telefonoMovil(), r.telefonoAlternativo(), correo));
         if (!duplicados.isEmpty()) {
             throw new DatosDuplicadosException(duplicados);
         }
@@ -126,10 +134,10 @@ public class ClienteServiceImpl implements ClienteService {
         copiarDatos(cliente, r);
         clientes.saveAndFlush(cliente);
 
-        Domicilio domicilio = new Domicilio();
-        domicilio.setCliente(cliente);
-        aplicarDomicilio(domicilio, r.domicilio());
-        domicilios.save(domicilio);
+        Domicilio domicilio = null;
+        if (r.domicilio() != null) {
+            domicilio = nuevoDomicilio(cliente, r.domicilio());
+        }
 
         Cuenta cuenta = new Cuenta();
         cuenta.setCliente(cliente);
@@ -145,7 +153,9 @@ public class ClienteServiceImpl implements ClienteService {
 
         em.flush();
         em.refresh(cliente);
-        em.refresh(domicilio);
+        if (domicilio != null) {
+            em.refresh(domicilio);
+        }
         em.refresh(cuenta);
         em.refresh(usuario);
         return ClienteMapper.cliente(cliente, domicilio, usuario, List.of(cuenta));
@@ -171,9 +181,6 @@ public class ClienteServiceImpl implements ClienteService {
                 .collect(Collectors.groupingBy(c -> c.getCliente().getId()));
         return ListaGenericResponse.desde(pagina.map(cliente -> {
             Domicilio domicilio = domiciliosPorCliente.get(cliente.getId());
-            if (domicilio == null) {
-                throw domicilioNoEncontrado();
-            }
             Usuario usuario = usuariosPorCliente.get(cliente.getId());
             if (usuario == null) {
                 throw new UsuarioNoEncontradoException();
@@ -193,7 +200,7 @@ public class ClienteServiceImpl implements ClienteService {
         autorizacion.autorizarCliente(identificado.getId(), usuarioAutenticadoId);
         Integer id = identificado.getId();
         Cliente cliente = bloquear(id);
-        Domicilio domicilio = domicilios.findByClienteId(id).orElseThrow(this::domicilioNoEncontrado);
+        Domicilio domicilio = domicilios.findByClienteId(id).orElse(null);
         ObjectNode combinado = mapper.valueToTree(actualActualizacion(cliente, domicilio));
         CambiosParciales.combinar(combinado, cambios);
         try {
@@ -218,6 +225,29 @@ public class ClienteServiceImpl implements ClienteService {
         em.clear();
     }
 
+    @Override
+    @Transactional
+    public void activar(ClienteIdentificacionRequest request, Integer usuarioAutenticadoId) {
+        validarEntrada(request);
+        autorizacion.exigirAdministrador(usuarioAutenticadoId);
+        Cliente cliente = bloquear(buscar(request).getId());
+        Integer id = cliente.getId();
+        cliente.setActivo(true);
+        // Los triggers solo propagan la baja: el alta devuelve a mano el acceso y las cuentas.
+        // El cliente se escribe antes porque usuario y cuenta activos exigen un cliente activo.
+        em.flush();
+        usuarios.findByClienteId(id).ifPresent(u -> u.setActivo(true));
+        cuentas.findByClienteIdOrderByIdAsc(id).forEach(c -> c.setEstaActiva(true));
+        em.flush();
+        em.clear();
+    }
+
+    private static void validarAlternativoDistinto(String movil, String alternativo) {
+        if (alternativo != null && alternativo.equals(movil)) {
+            throw new ValidacionException("El teléfono alternativo debe ser distinto al móvil");
+        }
+    }
+
     private ClienteResponse aplicarActualizacion(Cliente cliente, ClienteActualizacionRequest r) {
         Integer id = cliente.getId();
         validarEdad(r.fechaNacimiento());
@@ -230,9 +260,22 @@ public class ClienteServiceImpl implements ClienteService {
         if (clientes.existsByTelefonoMovilAndIdNot(r.telefonoMovil(), id)) {
             throw new DatosDuplicadosException(List.of(DatosDuplicadosException.TELEFONO));
         }
+        validarAlternativoDistinto(r.telefonoMovil(), r.telefonoAlternativo());
+        // Solo si cambia: un alternativo anterior a esta regla no bloquea editar lo demás.
+        if (r.telefonoAlternativo() != null
+                && !r.telefonoAlternativo().equals(cliente.getTelefonoAlternativo())
+                && clientes.existsByTelefonoMovilAndIdNot(r.telefonoAlternativo(), id)) {
+            throw new DatosDuplicadosException(List.of(DatosDuplicadosException.TELEFONO_ALTERNATIVO));
+        }
         copiarDatos(cliente, r);
-        Domicilio domicilio = domicilios.findByClienteId(id).orElseThrow(this::domicilioNoEncontrado);
-        aplicarDomicilio(domicilio, r.domicilio());
+        if (r.domicilio() != null) {
+            Domicilio domicilio = domicilios.findByClienteId(id).orElse(null);
+            if (domicilio == null) {
+                nuevoDomicilio(cliente, r.domicilio());
+            } else {
+                aplicarDomicilio(domicilio, r.domicilio());
+            }
+        }
         // El trigger sincroniza el correo del usuario. Vaciar el contexto evita datos obsoletos.
         em.flush();
         em.clear();
@@ -246,8 +289,9 @@ public class ClienteServiceImpl implements ClienteService {
                 c.getFechaNacimiento(), c.getSexo(), c.getNacionalidad(), c.getEstadoCivil(),
                 c.getCorreoElectronico(), c.getTelefonoMovil(), c.getTelefonoAlternativo(),
                 c.getOcupacion(), c.getEmpresa(), c.getIngresoMensual(),
-                new DomicilioRequest(d.getCalle(), d.getNumeroExterior(), d.getNumeroInterior(), d.getColonia(),
-                        d.getMunicipio(), d.getEstado(), d.getCodigoPostal(), d.getPais()));
+                d == null ? null
+                        : new DomicilioRequest(d.getCalle(), d.getNumeroExterior(), d.getNumeroInterior(),
+                                d.getColonia(), d.getMunicipio(), d.getEstado(), d.getCodigoPostal(), d.getPais()));
     }
 
     private Cliente buscar(Integer id) {
@@ -285,7 +329,7 @@ public class ClienteServiceImpl implements ClienteService {
     }
 
     private ClienteResponse respuesta(Cliente c) {
-        Domicilio d = domicilios.findByClienteId(c.getId()).orElseThrow(this::domicilioNoEncontrado);
+        Domicilio d = domicilios.findByClienteId(c.getId()).orElse(null);
         Usuario u = usuarios.findByClienteId(c.getId()).orElseThrow(UsuarioNoEncontradoException::new);
         return ClienteMapper.cliente(c, d, u, cuentas.findByClienteIdOrderByIdAsc(c.getId()));
     }
@@ -298,14 +342,24 @@ public class ClienteServiceImpl implements ClienteService {
         c.setApellidoMaterno(r.apellidoMaterno().trim());
         c.setFechaNacimiento(r.fechaNacimiento());
         c.setSexo(r.sexo());
-        c.setNacionalidad(r.nacionalidad().trim());
+        c.setNacionalidad(delCatalogo(r.nacionalidad(), c.getNacionalidad(), catalogos::existeNacionalidad,
+                "una nacionalidad"));
         c.setEstadoCivil(r.estadoCivil());
         c.setCorreoElectronico(Texto.correo(r.correoElectronico()));
         c.setTelefonoMovil(r.telefonoMovil());
         c.setTelefonoAlternativo(r.telefonoAlternativo());
-        c.setOcupacion(r.ocupacion().trim());
-        c.setEmpresa(r.empresa().trim());
+        String ocupacion = Texto.opcional(r.ocupacion());
+        c.setOcupacion(ocupacion == null ? null
+                : delCatalogo(ocupacion, c.getOcupacion(), catalogos::existeOcupacion, "una ocupación"));
+        c.setEmpresa(Texto.opcional(r.empresa()));
         c.setIngresoMensual(r.ingresoMensual());
+    }
+
+    private Domicilio nuevoDomicilio(Cliente cliente, DomicilioRequest r) {
+        Domicilio domicilio = new Domicilio();
+        domicilio.setCliente(cliente);
+        aplicarDomicilio(domicilio, r);
+        return domicilios.save(domicilio);
     }
 
     private void aplicarDomicilio(Domicilio d, DomicilioRequest r) {
@@ -316,16 +370,21 @@ public class ClienteServiceImpl implements ClienteService {
         d.setMunicipio(r.municipio().trim());
         d.setEstado(r.estado().trim());
         d.setCodigoPostal(r.codigoPostal());
-        d.setPais(r.pais().trim());
+        d.setPais(delCatalogo(r.pais(), d.getPais(), catalogos::existePais, "un país"));
+    }
+
+    /** Un valor ya guardado (aunque sea anterior al catálogo) se conserva; uno nuevo debe estar en el catálogo. */
+    private static String delCatalogo(String nuevo, String actual, Predicate<String> enCatalogo, String campo) {
+        String valor = nuevo.trim();
+        if (!valor.equals(actual) && !enCatalogo.test(valor)) {
+            throw new ValidacionException("Elige " + campo + " de la lista");
+        }
+        return valor;
     }
 
     private void validarEdad(LocalDate fecha) {
         if (fecha == null || fecha.isAfter(LocalDate.now(ZONA).minusYears(18))) {
             throw new ValidacionException("El cliente debe tener al menos 18 años y la fecha no puede ser futura");
         }
-    }
-
-    private NegocioException domicilioNoEncontrado() {
-        return new NegocioException(HttpStatus.NOT_FOUND, DOMICILIO_NO_ENCONTRADO);
     }
 }
