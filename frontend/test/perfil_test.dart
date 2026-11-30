@@ -11,6 +11,7 @@ import 'package:frontend/core/format/formatters.dart';
 import 'package:frontend/core/network/api_client.dart';
 import 'package:frontend/core/theme/app_colors.dart';
 import 'package:frontend/core/ui/monograma.dart';
+import 'package:frontend/core/validation/texto_seguro.dart';
 import 'package:frontend/perfil/application/perfil_controller.dart';
 import 'package:frontend/perfil/domain/entities/perfil.dart';
 import 'package:frontend/perfil/infraestructure/adapters/api_perfil_repository.dart';
@@ -467,6 +468,7 @@ void main() {
         find.widgetWithText(TextFormField, 'Código postal'),
         '06000',
       );
+      await tester.pump(); // el botón se vuelve a habilitar
       // Datos personales y correo se ven en su lugar pero no se pueden editar.
       for (final e in [
         'Primer nombre',
@@ -534,10 +536,11 @@ void main() {
           find.widgetWithText(TextFormField, 'Calle'),
           'Re',
         );
-        await tester.tap(find.text('Guardar cambios'));
         await tester.pumpAndSettle();
         expect(find.text('Mínimo 3 caracteres.'), findsOneWidget);
-        expect(find.text('Este campo es obligatorio.'), findsWidgets);
+        // Con el domicilio a medias, "Guardar cambios" queda deshabilitado.
+        final guardar = find.widgetWithText(FilledButton, 'Guardar cambios');
+        expect(tester.widget<FilledButton>(guardar).onPressed, isNull);
         expect(repo.cambiosRecibidos, isEmpty);
 
         Future<void> escribir(String etiqueta, String texto) => tester
@@ -582,13 +585,34 @@ void main() {
       await tester.enterText(calle, 'Re');
       await tester.pump();
       expect(find.text('Mínimo 3 caracteres.'), findsOneWidget);
-      // Espacios y símbolos de SQL no se pueden escribir.
+      // Los símbolos de SQL no se pueden escribir y se explica por qué.
       await tester.enterText(calle, "Av Reforma'; DROP--");
       await tester.pump();
       expect(
         tester.widget<TextFormField>(calle).controller!.text,
-        'AvReformaDROP',
+        'Av Reforma DROP',
       );
+      expect(find.text(TextoSeguro.avisoSimbolos), findsOneWidget);
+      // Se permite un espacio entre palabras, pero no al inicio ni dos seguidos.
+      await tester.enterText(calle, ' Av  de los Héroes');
+      await tester.pump();
+      expect(
+        tester.widget<TextFormField>(calle).controller!.text,
+        'Av de los Héroes',
+      );
+      expect(find.text(TextoSeguro.avisoEspacioInicial), findsOneWidget);
+      expect(find.text(TextoSeguro.avisoSimbolos), findsNothing);
+      // El aviso se quita solo.
+      await tester.pump(const Duration(seconds: 4));
+      expect(find.text(TextoSeguro.avisoEspacioInicial), findsNothing);
+      // Un campo sin espacios (teléfono: solo números) también explica el rechazo.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Código postal'),
+        '06a0',
+      );
+      await tester.pump();
+      expect(find.text(TextoSeguro.avisoSoloNumeros), findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
     });
 
     testWidgets('perfil: el teléfono alternativo se muestra con formato', (

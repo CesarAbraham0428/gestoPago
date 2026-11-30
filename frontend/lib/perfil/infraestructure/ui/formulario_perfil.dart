@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/catalogos/catalogos.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/ui/aviso_tecleo.dart';
 import '../../../core/ui/selector_catalogo.dart';
 import '../../../core/ui/widgets_estado.dart';
 import '../../../core/validation/texto_seguro.dart';
@@ -149,35 +150,73 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
   String? Function(String?) _dom(String? Function(String?) regla) =>
       (v) => _domicilioOmitido ? null : regla(v);
 
+  /// Regla de cada campo editable; la usan tanto los mensajes en vivo como
+  /// [_valido], que decide si "Guardar cambios" se habilita.
+  late final Map<String, String? Function(String?)> _reglas = {
+    'telefonoAlternativo': (v) => ValidadoresRegistro.telefonoAlternativo(
+      v,
+      widget.perfil.telefonoMovil,
+    ),
+    'empresa': _siHay(ValidadoresRegistro.empresa),
+    'ingresoMensual': (v) => ValidadoresRegistro.ingreso(v, opcional: true),
+    'calle': _dom(ValidadoresRegistro.textoDomicilio),
+    'numeroExterior': _dom(ValidadoresRegistro.numeroDomicilio),
+    'numeroInterior': (v) =>
+        ValidadoresRegistro.numeroDomicilio(v, opcional: true),
+    'colonia': _dom(ValidadoresRegistro.textoDomicilio),
+    'codigoPostal': _dom(ValidadoresRegistro.codigoPostal),
+    'municipio': _dom(ValidadoresRegistro.textoDomicilio),
+    'estado': _dom(ValidadoresRegistro.textoDomicilio),
+    'pais': _dom((v) => (v ?? '').isEmpty ? 'Selecciona una opción.' : null),
+  };
+
+  bool get _valido =>
+      _reglas.entries.every((r) => r.value(_c[r.key]!.text) == null);
+
   Widget _campo(
     String clave,
     String etiqueta, {
-    required String? Function(String?) validar,
     TextInputType? teclado,
     int? digitos,
     int max = 250,
     bool seguro = true,
+    bool espacios = false,
+    bool letras = false,
+    bool monto = false,
   }) {
     final controlador = _c[clave]!;
     // Se vuelve a pintar al escribir: el sombreado desaparece en cuanto el campo tiene datos.
-    return ListenableBuilder(
-      listenable: controlador,
-      builder: (context, _) => TextFormField(
-        controller: controlador,
-        decoration: InputDecoration(
-          labelText: etiqueta,
-          fillColor: controlador.text.isEmpty ? _sinDatos : null,
+    return AvisoTecleo(
+      builder: (avisar) => ListenableBuilder(
+        listenable: controlador,
+        builder: (context, _) => TextFormField(
+          controller: controlador,
+          decoration: InputDecoration(
+            labelText: etiqueta,
+            fillColor: controlador.text.isEmpty ? _sinDatos : null,
+          ),
+          validator: _reglas[clave],
+          // Errores en vivo, igual que en el registro.
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          keyboardType: digitos != null ? TextInputType.number : teclado,
+          // Lo que se descarta al teclear se explica bajo el campo (AvisoTecleo).
+          inputFormatters: [
+            if (monto)
+              TextoSeguro.monto(max: max, alRechazar: avisar)
+            else if (digitos != null)
+              TextoSeguro.soloNumeros(max: digitos, alRechazar: avisar)
+            else if (seguro)
+              TextoSeguro.formato(
+                espacios: espacios,
+                numeros: !letras,
+                max: max,
+                alRechazar: avisar,
+              )
+            else
+              LengthLimitingTextInputFormatter(max),
+          ],
+          enabled: !widget.guardando,
         ),
-        validator: validar,
-        // Errores en vivo, igual que en el registro.
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        keyboardType: digitos != null ? TextInputType.number : teclado,
-        inputFormatters: [
-          LengthLimitingTextInputFormatter(digitos ?? max),
-          if (digitos != null) FilteringTextInputFormatter.digitsOnly,
-          if (seguro) TextoSeguro.formato,
-        ],
-        enabled: !widget.guardando,
       ),
     );
   }
@@ -242,7 +281,6 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                 'telefonoAlternativo',
                 'Teléfono alternativo (opcional)',
                 digitos: 10,
-                validar: (v) => ValidadoresRegistro.telefono(v, opcional: true),
               ),
             ],
           ),
@@ -260,17 +298,16 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
               _campo(
                 'empresa',
                 'Empresa (opcional)',
-                validar: _siHay(
-                  (v) => ValidadoresRegistro.requerido(v, max: 50),
-                ),
                 max: 50,
+                espacios: true,
+                letras: true,
               ),
               _campo(
                 'ingresoMensual',
                 'Ingreso mensual (opcional)',
                 teclado: const TextInputType.numberWithOptions(decimal: true),
-                validar: (v) => ValidadoresRegistro.ingreso(v, opcional: true),
                 max: 17,
+                monto: true,
                 seguro: false, // lleva punto decimal; `ingreso` rechaza todo lo no numérico
               ),
             ],
@@ -281,46 +318,43 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
               _campo(
                 'calle',
                 'Calle',
-                validar: _dom(
-                  (v) => ValidadoresRegistro.requerido(v, min: 3, max: 100),
-                ),
                 max: 100,
+                espacios: true,
+                letras: true,
               ),
               _campo(
                 'numeroExterior',
                 'Número exterior',
-                validar: _dom((v) => ValidadoresRegistro.requerido(v, max: 50)),
-                max: 50,
+                max: 10,
+                espacios: true,
               ),
               _campo(
                 'numeroInterior',
                 'Número interior (opcional)',
-                validar: TextoSeguro.validar,
-                max: 50,
+                max: 10,
+                espacios: true,
               ),
               _campo(
                 'colonia',
                 'Colonia',
-                validar: _dom(
-                  (v) => ValidadoresRegistro.requerido(v, min: 3, max: 100),
-                ),
                 max: 100,
+                espacios: true,
+                letras: true,
               ),
-              _campo(
-                'codigoPostal',
-                'Código postal',
-                digitos: 5,
-                validar: _dom(ValidadoresRegistro.codigoPostal),
-              ),
+              _campo('codigoPostal', 'Código postal', digitos: 5),
               _campo(
                 'municipio',
                 'Municipio o alcaldía',
-                validar: _dom(ValidadoresRegistro.requerido),
+                max: 100,
+                espacios: true,
+                letras: true,
               ),
               _campo(
                 'estado',
                 'Estado',
-                validar: _dom(ValidadoresRegistro.requerido),
+                max: 100,
+                espacios: true,
+                letras: true,
               ),
               SelectorCatalogo(
                 key: const ValueKey('perfil-pais'),
@@ -328,9 +362,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                 etiqueta: 'País',
                 opciones: widget.catalogos.paises,
                 habilitado: !widget.guardando,
-                validar: _dom(
-                  (v) => v == null ? 'Selecciona una opción.' : null,
-                ),
+                validar: _reglas['pais'],
               ),
             ],
           ),
@@ -350,18 +382,22 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                 child: const Text('Cancelar'),
               ),
               const SizedBox(width: 12),
-              FilledButton(
-                onPressed: widget.guardando ? null : _guardar,
-                child: widget.guardando
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Text('Guardar cambios'),
+              // Se deshabilita mientras algún campo incumpla su regla.
+              ListenableBuilder(
+                listenable: Listenable.merge(_c.values.toList()),
+                builder: (context, _) => FilledButton(
+                  onPressed: widget.guardando || !_valido ? null : _guardar,
+                  child: widget.guardando
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Text('Guardar cambios'),
+                ),
               ),
             ],
           ),

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:frontend/core/catalogos/api_catalogos_repository.dart';
 import 'package:frontend/core/error/app_exception.dart';
@@ -117,6 +118,64 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(c.text, isEmpty);
+    });
+
+    testWidgets('teclear una letra resalta la primera opción con ella y Enter la elige', (
+      tester,
+    ) async {
+      final c = TextEditingController();
+      addTearDown(c.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SelectorCatalogo(
+              key: const ValueKey('sel'),
+              controlador: c,
+              etiqueta: 'País',
+              opciones: const [
+                'Alemania',
+                'Argentina',
+                'Dinamarca',
+                'Ecuador',
+                'España',
+                'México',
+                'Ñandú',
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('sel')));
+      await tester.pumpAndSettle();
+
+      Future<void> teclear(LogicalKeyboardKey k, String ch) async {
+        await tester.sendKeyDownEvent(k, character: ch);
+        await tester.sendKeyUpEvent(k);
+        await tester.pumpAndSettle();
+      }
+
+      // Una letra va a la primera opción que empieza con ella.
+      await teclear(LogicalKeyboardKey.keyD, 'd');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(c.text, 'Dinamarca');
+
+      // Con el menú abierto otra vez: "e" y "s" seguidas llegan a España (no a Ecuador).
+      await tester.tap(find.byKey(const ValueKey('sel')));
+      await tester.pumpAndSettle();
+      await teclear(LogicalKeyboardKey.keyE, 'e');
+      await teclear(LogicalKeyboardKey.keyS, 's');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(c.text, 'España');
+
+      // Una letra sin opciones no cambia la selección.
+      await tester.tap(find.byKey(const ValueKey('sel')));
+      await tester.pumpAndSettle();
+      await teclear(LogicalKeyboardKey.keyZ, 'z');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(c.text, 'España');
     });
 
     testWidgets('si es obligatorio y está vacío, pide elegir', (tester) async {
