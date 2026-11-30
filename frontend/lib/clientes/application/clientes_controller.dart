@@ -65,7 +65,9 @@ class ClientesController extends ChangeNotifier {
           c.correo.toLowerCase().contains(texto) ||
           c.perfil.rfc.toLowerCase().contains(texto);
     }).toList();
-    lista.sort((a, b) => a.nombre.toLowerCase().compareTo(b.nombre.toLowerCase()));
+    lista.sort(
+      (a, b) => a.nombre.toLowerCase().compareTo(b.nombre.toLowerCase()),
+    );
     return lista;
   }
 
@@ -120,19 +122,25 @@ class ClientesController extends ChangeNotifier {
   /// desactiva las cuentas bancarias del cliente y eso debe verse.
   Future<String?> cambiarEstado(ClienteAdmin cliente, {required bool activo}) =>
       _cambiar(
-        () => _repositorio.cambiarEstado(rfc: cliente.perfil.rfc, activo: activo),
+        () =>
+            _repositorio.cambiarEstado(rfc: cliente.perfil.rfc, activo: activo),
         'No pudimos cambiar el estado de la cuenta.',
         clienteId: cliente.id,
       );
 
   /// Activa o desactiva una cuenta bancaria sin tocar el acceso de su cliente.
   /// Devuelve null si salió bien o el mensaje de error.
-  Future<String?> cambiarEstadoCuenta(String numeroCuenta, {required bool activa}) =>
-      _cambiar(
-        () => _repositorio.cambiarEstadoCuenta(numeroCuenta: numeroCuenta, activa: activa),
-        'No pudimos cambiar el estado de la cuenta bancaria.',
-        cuenta: numeroCuenta,
-      );
+  Future<String?> cambiarEstadoCuenta(
+    String numeroCuenta, {
+    required bool activa,
+  }) => _cambiar(
+    () => _repositorio.cambiarEstadoCuenta(
+      numeroCuenta: numeroCuenta,
+      activa: activa,
+    ),
+    'No pudimos cambiar el estado de la cuenta bancaria.',
+    cuenta: numeroCuenta,
+  );
 
   Future<String?> _cambiar(
     Future<void> Function() accion,

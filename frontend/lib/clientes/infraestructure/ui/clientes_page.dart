@@ -44,7 +44,8 @@ class _ClientesPageState extends State<ClientesPage> {
     super.initState();
     // Cargar notifica a quien escucha al controlador (el menú); no puede ocurrir durante el build.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.controller.esAdministrador != false) widget.controller.cargar();
+      if (widget.controller.esAdministrador != false)
+        widget.controller.cargar();
     });
   }
 
@@ -192,7 +193,9 @@ class _PanelLista extends StatelessWidget {
               color: AppColors.coral,
               fondo: AppColors.coralTenue,
               titulo: 'No pudimos cargar los clientes',
-              detalle: controller.error ?? 'Revisa tu conexión e inténtalo de nuevo.',
+              detalle:
+                  controller.error ??
+                  'Revisa tu conexión e inténtalo de nuevo.',
               accion: () => controller.cargar(forzar: true),
             ),
           ),
@@ -228,14 +231,17 @@ class _PanelLista extends StatelessWidget {
       ];
     }
     // Con la letra del sistema grande la card necesita más alto.
-    final alto = 200 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
+    final alto =
+        200 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6);
     return [
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         sliver: SliverGrid.builder(
           gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
             // En teléfono, una columna: con dos las tarjetas quedan de ~150 px y el nombre no cabe.
-            maxCrossAxisExtent: MediaQuery.sizeOf(context).width < 600 ? 600 : 280,
+            maxCrossAxisExtent: MediaQuery.sizeOf(context).width < 600
+                ? 600
+                : 280,
             mainAxisExtent: alto,
             mainAxisSpacing: 14,
             crossAxisSpacing: 14,
@@ -259,7 +265,8 @@ Future<void> _aplicarFiltros(
   bool avisar = false,
 }) async {
   await controller.aplicarFiltros(filtros);
-  if (!avisar || filtros.vacio || controller.estado != EstadoClientes.listo) return;
+  if (!avisar || filtros.vacio || controller.estado != EstadoClientes.listo)
+    return;
   final n = controller.total;
   Notificaciones.info(
     'Filtros aplicados',
@@ -282,8 +289,12 @@ class _BotonFiltros extends StatelessWidget {
     final alTocar = controller.estado == EstadoClientes.cargando
         ? null
         : () async {
-            final filtros = await pedirFiltrosCliente(context, controller.filtrosServidor);
-            if (filtros != null) await _aplicarFiltros(controller, filtros, avisar: true);
+            final filtros = await pedirFiltrosCliente(
+              context,
+              controller.filtrosServidor,
+            );
+            if (filtros != null)
+              await _aplicarFiltros(controller, filtros, avisar: true);
           };
     if (MediaQuery.sizeOf(context).width < 480) {
       return Badge(
@@ -316,14 +327,24 @@ class _ResumenFiltros extends StatelessWidget {
   const _ResumenFiltros({required this.controller});
   final ClientesController controller;
 
-  static (IconData, String) _descripcion(CampoFiltro campo, Object valor) => switch (campo) {
-    CampoFiltro.numeroCuenta => (Icons.credit_card_outlined, 'Cuenta ${cuentaEnmascarada(valor as String)}'),
-    CampoFiltro.correo => (Icons.mail_outline, valor as String),
-    CampoFiltro.rfc => (Icons.receipt_long_outlined, 'RFC $valor'),
-    CampoFiltro.curp => (Icons.fingerprint, 'CURP $valor'),
-    CampoFiltro.desde => (Icons.event_outlined, 'Desde ${formatoFecha(valor as DateTime)}'),
-    CampoFiltro.hasta => (Icons.event_outlined, 'Hasta ${formatoFecha(valor as DateTime)}'),
-  };
+  static (IconData, String) _descripcion(CampoFiltro campo, Object valor) =>
+      switch (campo) {
+        CampoFiltro.numeroCuenta => (
+          Icons.credit_card_outlined,
+          'Cuenta ${cuentaEnmascarada(valor as String)}',
+        ),
+        CampoFiltro.correo => (Icons.mail_outline, valor as String),
+        CampoFiltro.rfc => (Icons.receipt_long_outlined, 'RFC $valor'),
+        CampoFiltro.curp => (Icons.fingerprint, 'CURP $valor'),
+        CampoFiltro.desde => (
+          Icons.event_outlined,
+          'Desde ${formatoFecha(valor as DateTime)}',
+        ),
+        CampoFiltro.hasta => (
+          Icons.event_outlined,
+          'Hasta ${formatoFecha(valor as DateTime)}',
+        ),
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -331,7 +352,9 @@ class _ResumenFiltros extends StatelessWidget {
     return AnimatedSize(
       duration: const Duration(milliseconds: 200),
       alignment: Alignment.topCenter,
-      child: filtros.vacio ? const SizedBox(width: double.infinity) : _franja(context, filtros),
+      child: filtros.vacio
+          ? const SizedBox(width: double.infinity)
+          : _franja(context, filtros),
     );
   }
 
@@ -356,7 +379,9 @@ class _ResumenFiltros extends StatelessWidget {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  cargando ? 'Buscando…' : (total == 1 ? '1 cliente' : '$total clientes'),
+                  cargando
+                      ? 'Buscando…'
+                      : (total == 1 ? '1 cliente' : '$total clientes'),
                   style: tema.labelLarge?.copyWith(
                     color: AppColors.marca,
                     fontWeight: FontWeight.w700,
@@ -364,7 +389,9 @@ class _ResumenFiltros extends StatelessWidget {
                 ),
               ),
               TextButton.icon(
-                onPressed: cargando ? null : () => _aplicarFiltros(controller, const FiltrosCliente()),
+                onPressed: cargando
+                    ? null
+                    : () => _aplicarFiltros(controller, const FiltrosCliente()),
                 icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
                 label: const Text('Quitar todos'),
               ),
@@ -383,7 +410,12 @@ class _ResumenFiltros extends StatelessWidget {
     );
   }
 
-  Widget _chip(CampoFiltro campo, Object valor, bool cargando, FiltrosCliente filtros) {
+  Widget _chip(
+    CampoFiltro campo,
+    Object valor,
+    bool cargando,
+    FiltrosCliente filtros,
+  ) {
     final (icono, texto) = _descripcion(campo, valor);
     return InputChip(
       avatar: Icon(icono, size: 16, color: AppColors.marca),
@@ -395,7 +427,9 @@ class _ResumenFiltros extends StatelessWidget {
       side: BorderSide(color: AppColors.marca.withValues(alpha: 0.3)),
       deleteIcon: const Icon(Icons.close, size: 16),
       deleteButtonTooltipMessage: 'Quitar filtro',
-      onDeleted: cargando ? null : () => _aplicarFiltros(controller, filtros.sin(campo)),
+      onDeleted: cargando
+          ? null
+          : () => _aplicarFiltros(controller, filtros.sin(campo)),
     );
   }
 }
@@ -431,7 +465,11 @@ Color _colorDe(ClienteAdmin c) =>
     c.activo ? Monograma.colorDe(c.nombre) : AppColors.tintaSuave;
 
 class _TarjetaCliente extends StatefulWidget {
-  const _TarjetaCliente({super.key, required this.cliente, required this.alTocar});
+  const _TarjetaCliente({
+    super.key,
+    required this.cliente,
+    required this.alTocar,
+  });
 
   final ClienteAdmin cliente;
   final VoidCallback alTocar;
@@ -460,7 +498,9 @@ class _TarjetaClienteState extends State<_TarjetaCliente> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
             side: BorderSide(
-              color: _encima ? color.withValues(alpha: 0.4) : AppColors.lineaSuave,
+              color: _encima
+                  ? color.withValues(alpha: 0.4)
+                  : AppColors.lineaSuave,
             ),
           ),
           clipBehavior: Clip.antiAlias,
@@ -514,7 +554,9 @@ class _TarjetaClienteState extends State<_TarjetaCliente> {
                           c.nombre,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: tema.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+                          style: tema.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                         const SizedBox(height: 2),
                         Text(
@@ -530,14 +572,18 @@ class _TarjetaClienteState extends State<_TarjetaCliente> {
                               child: Text(
                                 'Ver detalle',
                                 style: tema.labelMedium?.copyWith(
-                                  color: c.activo ? AppColors.marca : AppColors.tintaSuave,
+                                  color: c.activo
+                                      ? AppColors.marca
+                                      : AppColors.tintaSuave,
                                 ),
                               ),
                             ),
                             Icon(
                               Icons.arrow_forward,
                               size: 18,
-                              color: c.activo ? AppColors.marca : AppColors.tintaSuave,
+                              color: c.activo
+                                  ? AppColors.marca
+                                  : AppColors.tintaSuave,
                             ),
                           ],
                         ),
@@ -599,12 +645,20 @@ class _PildoraEstado extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(activo ? Icons.check_circle : Icons.block, size: 13, color: tono),
+          Icon(
+            activo ? Icons.check_circle : Icons.block,
+            size: 13,
+            color: tono,
+          ),
           const SizedBox(width: 4),
           Text(
             activo ? 'Activa' : 'Inactiva',
             maxLines: 1,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: tono),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              color: tono,
+            ),
           ),
         ],
       ),
@@ -693,72 +747,74 @@ class _DetalleState extends State<_Detalle> {
               ),
               const SizedBox(height: 16),
               if (_pestana == 0) ...[
-              _Seccion(
-                icono: Icons.manage_accounts_outlined,
-                titulo: 'Cuenta de usuario',
-                color: AppColors.indigo,
-                fondo: AppColors.indigoTenue,
-                filas: {
-                  'Estado': c.activo ? 'Activa' : 'Inactiva',
-                  'Rol': c.esAdministrador ? 'Administrador' : 'Cliente',
-                  'Cliente desde': c.fechaAlta == null ? null : formatoFecha(c.fechaAlta!),
-                },
-              ),
-              _Seccion(
-                icono: Icons.badge_outlined,
-                titulo: 'Datos personales',
-                color: AppColors.marca,
-                fondo: AppColors.marcaTenue,
-                filas: {
-                  'Nombre': p.nombreCompleto,
-                  'Fecha de nacimiento': formatoFecha(p.fechaNacimiento),
-                  'Sexo': p.sexo,
-                  'Estado civil': p.estadoCivil,
-                  'Nacionalidad': p.nacionalidad,
-                  'CURP': p.curp,
-                  'RFC': p.rfc,
-                },
-              ),
-              _Seccion(
-                icono: Icons.contact_phone_outlined,
-                titulo: 'Contacto',
-                color: AppColors.turquesa,
-                fondo: AppColors.turquesaTenue,
-                filas: {
-                  'Correo electrónico': p.correoElectronico,
-                  'Teléfono móvil': formatoTelefono(p.telefonoMovil),
-                  'Teléfono alternativo': p.telefonoAlternativo == null
-                      ? null
-                      : formatoTelefono(p.telefonoAlternativo!),
-                },
-              ),
-              _Seccion(
-                icono: Icons.work_outline,
-                titulo: 'Empleo',
-                color: AppColors.azul,
-                fondo: AppColors.azulTenue,
-                filas: {
-                  'Ocupación': p.ocupacion,
-                  'Empresa': p.empresa,
-                  'Ingreso mensual': p.ingresoMensual == null
-                      ? null
-                      : formatoMoneda(p.ingresoMensual!),
-                },
-              ),
-              _Seccion(
-                icono: Icons.home_outlined,
-                titulo: 'Domicilio',
-                color: AppColors.ciruela,
-                fondo: AppColors.ciruelaTenue,
-                filas: {
-                  'Calle y número': d?.lineaCalle,
-                  'Colonia': d?.colonia,
-                  'Código postal': d?.codigoPostal,
-                  'Municipio': d?.municipio,
-                  'Estado': d?.estado,
-                  'País': d?.pais,
-                },
-              ),
+                _Seccion(
+                  icono: Icons.manage_accounts_outlined,
+                  titulo: 'Cuenta de usuario',
+                  color: AppColors.indigo,
+                  fondo: AppColors.indigoTenue,
+                  filas: {
+                    'Estado': c.activo ? 'Activa' : 'Inactiva',
+                    'Rol': c.esAdministrador ? 'Administrador' : 'Cliente',
+                    'Cliente desde': c.fechaAlta == null
+                        ? null
+                        : formatoFecha(c.fechaAlta!),
+                  },
+                ),
+                _Seccion(
+                  icono: Icons.badge_outlined,
+                  titulo: 'Datos personales',
+                  color: AppColors.marca,
+                  fondo: AppColors.marcaTenue,
+                  filas: {
+                    'Nombre': p.nombreCompleto,
+                    'Fecha de nacimiento': formatoFecha(p.fechaNacimiento),
+                    'Sexo': p.sexo,
+                    'Estado civil': p.estadoCivil,
+                    'Nacionalidad': p.nacionalidad,
+                    'CURP': p.curp,
+                    'RFC': p.rfc,
+                  },
+                ),
+                _Seccion(
+                  icono: Icons.contact_phone_outlined,
+                  titulo: 'Contacto',
+                  color: AppColors.turquesa,
+                  fondo: AppColors.turquesaTenue,
+                  filas: {
+                    'Correo electrónico': p.correoElectronico,
+                    'Teléfono móvil': formatoTelefono(p.telefonoMovil),
+                    'Teléfono alternativo': p.telefonoAlternativo == null
+                        ? null
+                        : formatoTelefono(p.telefonoAlternativo!),
+                  },
+                ),
+                _Seccion(
+                  icono: Icons.work_outline,
+                  titulo: 'Empleo',
+                  color: AppColors.azul,
+                  fondo: AppColors.azulTenue,
+                  filas: {
+                    'Ocupación': p.ocupacion,
+                    'Empresa': p.empresa,
+                    'Ingreso mensual': p.ingresoMensual == null
+                        ? null
+                        : formatoMoneda(p.ingresoMensual!),
+                  },
+                ),
+                _Seccion(
+                  icono: Icons.home_outlined,
+                  titulo: 'Domicilio',
+                  color: AppColors.ciruela,
+                  fondo: AppColors.ciruelaTenue,
+                  filas: {
+                    'Calle y número': d?.lineaCalle,
+                    'Colonia': d?.colonia,
+                    'Código postal': d?.codigoPostal,
+                    'Municipio': d?.municipio,
+                    'Estado': d?.estado,
+                    'País': d?.pais,
+                  },
+                ),
               ] else
                 _PestanaCuentas(controller: controller, cliente: c),
             ],
@@ -812,7 +868,9 @@ class _Banner extends StatelessWidget {
         backgroundColor: Colors.white,
         foregroundColor: c.activo ? AppColors.rechazo : AppColors.marca,
       ),
-      onPressed: cambiando ? null : () => _alternarEstado(context, controller, c),
+      onPressed: cambiando
+          ? null
+          : () => _alternarEstado(context, controller, c),
       icon: cambiando
           ? const SizedBox(
               width: 16,
@@ -876,7 +934,9 @@ Future<void> _alternarEstado(
     context,
     activar: activar,
     icono: Icons.login,
-    titulo: activar ? '¿Reactivar la cuenta de $nombre?' : '¿Desactivar la cuenta de $nombre?',
+    titulo: activar
+        ? '¿Reactivar la cuenta de $nombre?'
+        : '¿Desactivar la cuenta de $nombre?',
     mensaje: activar
         ? 'Podrá iniciar sesión de nuevo y sus cuentas bancarias volverán a estar activas.'
         : 'No podrá iniciar sesión ni usar sus cuentas bancarias hasta que la reactives.',
@@ -931,7 +991,9 @@ class _TituloSeccion extends StatelessWidget {
       children: [
         IconoEnRecuadro(icono: icono, color: color, fondo: fondo, tamano: 36),
         const SizedBox(width: 12),
-        Expanded(child: Text(titulo, style: Theme.of(context).textTheme.titleMedium)),
+        Expanded(
+          child: Text(titulo, style: Theme.of(context).textTheme.titleMedium),
+        ),
       ],
     );
   }
@@ -958,7 +1020,12 @@ class _Seccion extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _TituloSeccion(icono: icono, titulo: titulo, color: color, fondo: fondo),
+          _TituloSeccion(
+            icono: icono,
+            titulo: titulo,
+            color: color,
+            fondo: fondo,
+          ),
           const SizedBox(height: 12),
           for (final e in filas.entries)
             FilaDato(
@@ -1080,17 +1147,18 @@ class _Pestana extends StatelessWidget {
               if (contador != null) ...[
                 const SizedBox(width: 6),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 1,
+                  ),
                   decoration: BoxDecoration(
                     color: activa ? AppColors.marcaTenue : AppColors.lineaSuave,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Text(
                     '$contador',
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w700,
-                    ),
+                    style: Theme.of(context).textTheme.labelSmall
+                        ?.copyWith(color: color, fontWeight: FontWeight.w700),
                   ),
                 ),
               ],
@@ -1154,13 +1222,17 @@ class _PestanaCuentas extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      cuentas.length == 1 ? '1 cuenta bancaria' : '${cuentas.length} cuentas bancarias',
+                      cuentas.length == 1
+                          ? '1 cuenta bancaria'
+                          : '${cuentas.length} cuentas bancarias',
                       style: tema.titleMedium,
                     ),
                     Text(
                       '$activas ${activas == 1 ? 'activa' : 'activas'} · '
                       '$inactivas ${inactivas == 1 ? 'inactiva' : 'inactivas'}',
-                      style: tema.bodySmall?.copyWith(color: AppColors.tintaSuave),
+                      style: tema.bodySmall?.copyWith(
+                        color: AppColors.tintaSuave,
+                      ),
                     ),
                   ],
                 ),
@@ -1172,7 +1244,8 @@ class _PestanaCuentas extends StatelessWidget {
             const AvisoEstado(
               tono: Tono.aviso,
               icono: Icons.info_outline,
-              texto: 'Reactiva al cliente para administrar sus cuentas bancarias.',
+              texto:
+                  'Reactiva al cliente para administrar sus cuentas bancarias.',
             ),
           ],
           for (var i = 0; i < cuentas.length; i++) ...[
@@ -1219,14 +1292,19 @@ class _CuentaBancaria extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(Icons.credit_card_outlined, size: 18, color: AppColors.tintaSuave),
+              const Icon(
+                Icons.credit_card_outlined,
+                size: 18,
+                color: AppColors.tintaSuave,
+              ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
                   'Cuenta $numero',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(color: AppColors.tintaSuave),
+                  style: Theme.of(context).textTheme.labelLarge
+                      ?.copyWith(color: AppColors.tintaSuave),
                 ),
               ),
               _PildoraCuenta(activa: activa),
@@ -1249,7 +1327,11 @@ class _CuentaBancaria extends StatelessWidget {
           const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerRight,
-            child: _BotonCuenta(controller: controller, cliente: cliente, cuenta: cuenta),
+            child: _BotonCuenta(
+              controller: controller,
+              cliente: cliente,
+              cuenta: cuenta,
+            ),
           ),
         ],
       ),
@@ -1281,17 +1363,21 @@ class _PildoraCuenta extends StatelessWidget {
               shape: BoxShape.circle,
               color: tono.texto,
               boxShadow: activa
-                  ? [BoxShadow(color: tono.texto.withValues(alpha: 0.45), blurRadius: 6, spreadRadius: 1)]
+                  ? [
+                      BoxShadow(
+                        color: tono.texto.withValues(alpha: 0.45),
+                        blurRadius: 6,
+                        spreadRadius: 1,
+                      ),
+                    ]
                   : null,
             ),
           ),
           const SizedBox(width: 8),
           Text(
             activa ? 'Activa' : 'Inactiva',
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: tono.texto,
-              fontWeight: FontWeight.w700,
-            ),
+            style: Theme.of(context).textTheme.labelLarge
+                ?.copyWith(color: tono.texto, fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -1320,13 +1406,16 @@ class _BotonCuenta extends StatelessWidget {
         child: CircularProgressIndicator(strokeWidth: 2),
       );
     }
-    final ocupado = controller.cambiandoId != null || controller.cambiandoCuenta != null;
+    final ocupado =
+        controller.cambiandoId != null || controller.cambiandoCuenta != null;
     final color = cuenta.activa ? AppColors.rechazo : AppColors.exito;
     return OutlinedButton.icon(
       key: ValueKey('cuenta-${cuenta.numeroCuenta}'),
       style: OutlinedButton.styleFrom(
         foregroundColor: color,
-        backgroundColor: cuenta.activa ? AppColors.rechazoFondo : AppColors.exitoFondo,
+        backgroundColor: cuenta.activa
+            ? AppColors.rechazoFondo
+            : AppColors.exitoFondo,
         shape: const StadiumBorder(),
         side: BorderSide.none,
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
@@ -1335,7 +1424,9 @@ class _BotonCuenta extends StatelessWidget {
           ? null
           : () => _alternarEstadoCuenta(context, controller, cuenta),
       icon: Icon(
-        cuenta.activa ? Icons.credit_card_off_outlined : Icons.credit_score_outlined,
+        cuenta.activa
+            ? Icons.credit_card_off_outlined
+            : Icons.credit_score_outlined,
         size: 18,
       ),
       label: Text(cuenta.activa ? 'Desactivar' : 'Activar'),
@@ -1355,7 +1446,9 @@ Future<void> _alternarEstadoCuenta(
     context,
     activar: activar,
     icono: Icons.credit_card,
-    titulo: activar ? '¿Activar la cuenta bancaria?' : '¿Desactivar la cuenta bancaria?',
+    titulo: activar
+        ? '¿Activar la cuenta bancaria?'
+        : '¿Desactivar la cuenta bancaria?',
     detalle: Align(
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -1380,7 +1473,10 @@ Future<void> _alternarEstadoCuenta(
     textoConfirmar: activar ? 'Activar' : 'Desactivar',
   );
   if (confirmado != true) return;
-  final error = await controller.cambiarEstadoCuenta(cuenta.numeroCuenta, activa: activar);
+  final error = await controller.cambiarEstadoCuenta(
+    cuenta.numeroCuenta,
+    activa: activar,
+  );
   if (error == null) {
     Notificaciones.exito(
       activar ? 'Cuenta bancaria activada' : 'Cuenta bancaria desactivada',

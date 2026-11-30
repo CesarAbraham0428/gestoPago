@@ -17,7 +17,11 @@ class AppConfig {
   /// HTTP solo se admite hacia el propio equipo (desarrollo y emulador de Android).
   static bool get conexionPermitida =>
       esConexionSegura ||
-      const {'localhost', '127.0.0.1', '10.0.2.2'}.contains(Uri.parse(apiBaseUrl).host);
+      const {
+        'localhost',
+        '127.0.0.1',
+        '10.0.2.2',
+      }.contains(Uri.parse(apiBaseUrl).host);
 
   /// Sin interacción durante este tiempo se cierra la sesión.
   static const inactividadMaxima = Duration(minutes: 15);

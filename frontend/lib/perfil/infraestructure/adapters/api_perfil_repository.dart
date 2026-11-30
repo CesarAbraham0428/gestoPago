@@ -56,7 +56,10 @@ class ApiPerfilRepository implements PerfilRepository {
   }
 
   @override
-  Future<void> cambiarPassword({required String actual, required String nueva}) async {
+  Future<void> cambiarPassword({
+    required String actual,
+    required String nueva,
+  }) async {
     // El 401 de aquí es "contraseña actual incorrecta": no debe cerrar la sesión.
     await _api.put(
       '/usuarios/me/password',

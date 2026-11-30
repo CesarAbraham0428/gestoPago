@@ -168,7 +168,9 @@ class _DialogoPasswordState extends State<DialogoPassword> {
                     runSpacing: 6,
                     children: [
                       for (final (texto, cumple)
-                          in ValidadoresRegistro.requisitosPassword(_nueva.text))
+                          in ValidadoresRegistro.requisitosPassword(
+                            _nueva.text,
+                          ))
                         RequisitoPassword(texto: texto, cumple: cumple),
                     ],
                   ),
@@ -180,8 +182,10 @@ class _DialogoPasswordState extends State<DialogoPassword> {
                   etiqueta: 'Confirmar contraseña',
                   icono: Icons.verified_user_outlined,
                   visible: _verConfirmacion,
-                  alternar: () => setState(() => _verConfirmacion = !_verConfirmacion),
-                  validator: (v) => ValidadoresRegistro.confirmacion(v, _nueva.text),
+                  alternar: () =>
+                      setState(() => _verConfirmacion = !_verConfirmacion),
+                  validator: (v) =>
+                      ValidadoresRegistro.confirmacion(v, _nueva.text),
                   nueva: true,
                   alEnviar: (_) => _enviar(),
                 ),
@@ -196,12 +200,18 @@ class _DialogoPasswordState extends State<DialogoPassword> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.error_outline, size: 18, color: AppColors.coral),
+                        const Icon(
+                          Icons.error_outline,
+                          size: 18,
+                          color: AppColors.coral,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             _error!,
-                            style: tema.bodyMedium?.copyWith(color: AppColors.coral),
+                            style: tema.bodyMedium?.copyWith(
+                              color: AppColors.coral,
+                            ),
                           ),
                         ),
                       ],
@@ -226,7 +236,10 @@ class _DialogoPasswordState extends State<DialogoPassword> {
               ? const SizedBox(
                   width: 16,
                   height: 16,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
                 )
               : const Icon(Icons.check, size: 18),
           label: Text(_enviando ? 'Guardando…' : 'Cambiar contraseña'),

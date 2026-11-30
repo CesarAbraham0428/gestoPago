@@ -67,7 +67,10 @@ class PerfilController extends ChangeNotifier {
 
   /// Devuelve null si se cambió o el mensaje de error. Al éxito el servidor cierra
   /// la sesión: quien llama debe llevar al usuario a iniciar sesión de nuevo.
-  Future<String?> cambiarPassword({required String actual, required String nueva}) async {
+  Future<String?> cambiarPassword({
+    required String actual,
+    required String nueva,
+  }) async {
     if (_guardando) return null;
     _guardando = true;
     notifyListeners();

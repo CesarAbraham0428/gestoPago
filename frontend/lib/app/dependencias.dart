@@ -90,7 +90,9 @@ class Dependencias {
       // En web, `fetch` entrega el flujo de avisos por partes; XHR esperaría a que termine.
       clienteEventos:
           clienteEventos ??
-          (kIsWeb ? FetchClient(mode: RequestMode.cors) : null), // coverage:ignore-line
+          (kIsWeb
+              ? FetchClient(mode: RequestMode.cors)
+              : null), // coverage:ignore-line
     );
     sesion = SesionController(
       gateway: autenticacion ?? ApiAutenticacionGateway(api),
@@ -101,8 +103,12 @@ class Dependencias {
       catalogoRepositorio ?? ApiCatalogoRepository(api),
     );
     final historial = HistorialController(pagos);
-    final perfil = PerfilController(perfilRepositorio ?? ApiPerfilRepository(api));
-    final clientes = ClientesController(clientesRepositorio ?? ApiClientesRepository(api));
+    final perfil = PerfilController(
+      perfilRepositorio ?? ApiPerfilRepository(api),
+    );
+    final clientes = ClientesController(
+      clientesRepositorio ?? ApiClientesRepository(api),
+    );
 
     final notificaciones = NotificacionesController(
       notificacionesRepositorio ?? ApiNotificacionesRepository(api),
@@ -145,8 +151,14 @@ class Dependencias {
   }
 
   static void _mostrarToast(Notificacion n) => switch (n.tipo) {
-    TipoNotificacion.pagoAprobado => Notificaciones.exito(n.titulo, detalle: n.mensaje),
-    TipoNotificacion.pagoRechazado => Notificaciones.error(n.titulo, detalle: n.mensaje),
+    TipoNotificacion.pagoAprobado => Notificaciones.exito(
+      n.titulo,
+      detalle: n.mensaje,
+    ),
+    TipoNotificacion.pagoRechazado => Notificaciones.error(
+      n.titulo,
+      detalle: n.mensaje,
+    ),
     _ => Notificaciones.info(n.titulo, detalle: n.mensaje),
   };
 }
@@ -162,7 +174,8 @@ class DependenciasScope extends InheritedWidget {
   final Dependencias dependencias;
 
   static Dependencias of(BuildContext context) {
-    final scope = context.dependOnInheritedWidgetOfExactType<DependenciasScope>();
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<DependenciasScope>();
     assert(scope != null, 'Falta DependenciasScope sobre este widget.');
     return scope!.dependencias;
   }

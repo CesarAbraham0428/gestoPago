@@ -4,7 +4,11 @@ import '../theme/app_colors.dart';
 
 /// Un requisito de contraseña con su marca de cumplido (registro y cambio de contraseña).
 class RequisitoPassword extends StatelessWidget {
-  const RequisitoPassword({super.key, required this.texto, required this.cumple});
+  const RequisitoPassword({
+    super.key,
+    required this.texto,
+    required this.cumple,
+  });
   final String texto;
   final bool cumple;
 

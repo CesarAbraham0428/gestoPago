@@ -9,11 +9,13 @@ import '../../domain/entities/filtros_cliente.dart';
 
 /// Pide los filtros que aplica el servidor. Devuelve los nuevos filtros (vacíos si
 /// se pulsó "Limpiar") o `null` si se cerró sin aplicar.
-Future<FiltrosCliente?> pedirFiltrosCliente(BuildContext context, FiltrosCliente actuales) =>
-    showDialog<FiltrosCliente>(
-      context: context,
-      builder: (_) => _DialogoFiltros(actuales: actuales),
-    );
+Future<FiltrosCliente?> pedirFiltrosCliente(
+  BuildContext context,
+  FiltrosCliente actuales,
+) => showDialog<FiltrosCliente>(
+  context: context,
+  builder: (_) => _DialogoFiltros(actuales: actuales),
+);
 
 class _DialogoFiltros extends StatefulWidget {
   const _DialogoFiltros({required this.actuales});
@@ -28,7 +30,9 @@ class _DialogoFiltrosState extends State<_DialogoFiltros> {
   late final _rfc = TextEditingController(text: widget.actuales.rfc);
   late final _curp = TextEditingController(text: widget.actuales.curp);
   late final _correo = TextEditingController(text: widget.actuales.correo);
-  late final _cuenta = TextEditingController(text: widget.actuales.numeroCuenta);
+  late final _cuenta = TextEditingController(
+    text: widget.actuales.numeroCuenta,
+  );
   late DateTime? _desde = widget.actuales.desde;
   late DateTime? _hasta = widget.actuales.hasta;
 
@@ -53,7 +57,8 @@ class _DialogoFiltrosState extends State<_DialogoFiltros> {
   String? _validarCuenta(String? v) =>
       RegExp(r'^\d{18}$').hasMatch(v!.trim()) ? null : 'Son 18 dígitos.';
 
-  String? get _errorFechas => _desde != null && _hasta != null && _desde!.isAfter(_hasta!)
+  String? get _errorFechas =>
+      _desde != null && _hasta != null && _desde!.isAfter(_hasta!)
       ? '"Desde" no puede ser posterior a "Hasta".'
       : null;
 
@@ -74,7 +79,10 @@ class _DialogoFiltrosState extends State<_DialogoFiltros> {
     );
   }
 
-  Future<void> _elegirFecha(DateTime? actual, ValueChanged<DateTime> alElegir) async {
+  Future<void> _elegirFecha(
+    DateTime? actual,
+    ValueChanged<DateTime> alElegir,
+  ) async {
     final hoy = DateTime.now();
     final elegida = await showDatePicker(
       context: context,
@@ -123,7 +131,10 @@ class _DialogoFiltrosState extends State<_DialogoFiltros> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const _TituloGrupo(icono: Icons.account_balance_outlined, texto: 'Cuenta y contacto'),
+                const _TituloGrupo(
+                  icono: Icons.account_balance_outlined,
+                  texto: 'Cuenta y contacto',
+                ),
                 TextFormField(
                   controller: _cuenta,
                   keyboardType: TextInputType.number,
@@ -145,7 +156,10 @@ class _DialogoFiltrosState extends State<_DialogoFiltros> {
                   validator: _opcional(ValidadoresRegistro.correo),
                 ),
                 const SizedBox(height: 20),
-                const _TituloGrupo(icono: Icons.badge_outlined, texto: 'Identidad'),
+                const _TituloGrupo(
+                  icono: Icons.badge_outlined,
+                  texto: 'Identidad',
+                ),
                 TextFormField(
                   controller: _rfc,
                   textCapitalization: TextCapitalization.characters,
@@ -166,7 +180,10 @@ class _DialogoFiltrosState extends State<_DialogoFiltros> {
                   validator: _opcional(ValidadoresRegistro.curp),
                 ),
                 const SizedBox(height: 20),
-                const _TituloGrupo(icono: Icons.event_outlined, texto: 'Fecha de alta'),
+                const _TituloGrupo(
+                  icono: Icons.event_outlined,
+                  texto: 'Fecha de alta',
+                ),
                 // En pantallas angostas las dos fechas no caben lado a lado.
                 LayoutBuilder(
                   builder: (context, caja) {
@@ -183,7 +200,13 @@ class _DialogoFiltrosState extends State<_DialogoFiltros> {
                       alBorrar: () => setState(() => _hasta = null),
                     );
                     return caja.maxWidth < 340
-                        ? Column(children: [desde, const SizedBox(height: 12), hasta])
+                        ? Column(
+                            children: [
+                              desde,
+                              const SizedBox(height: 12),
+                              hasta,
+                            ],
+                          )
                         : Row(
                             children: [
                               Expanded(child: desde),
@@ -199,12 +222,18 @@ class _DialogoFiltrosState extends State<_DialogoFiltros> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.error_outline, size: 18, color: AppColors.rechazo),
+                        const Icon(
+                          Icons.error_outline,
+                          size: 18,
+                          color: AppColors.rechazo,
+                        ),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
                             error,
-                            style: tema.bodySmall?.copyWith(color: AppColors.rechazo),
+                            style: tema.bodySmall?.copyWith(
+                              color: AppColors.rechazo,
+                            ),
                           ),
                         ),
                       ],

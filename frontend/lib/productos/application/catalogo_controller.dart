@@ -104,7 +104,9 @@ class CatalogoController extends ChangeNotifier {
       return _normalizar('${p.nombre} ${p.servicio}').contains(consulta);
     }).toList();
     lista.sort((a, b) {
-      final porServicio = a.servicio.toLowerCase().compareTo(b.servicio.toLowerCase());
+      final porServicio = a.servicio.toLowerCase().compareTo(
+        b.servicio.toLowerCase(),
+      );
       return porServicio != 0
           ? porServicio
           : a.nombre.toLowerCase().compareTo(b.nombre.toLowerCase());
@@ -113,7 +115,13 @@ class CatalogoController extends ChangeNotifier {
   }
 
   static const _acentos = {
-    'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ü': 'u', 'ñ': 'n',
+    'á': 'a',
+    'é': 'e',
+    'í': 'i',
+    'ó': 'o',
+    'ú': 'u',
+    'ü': 'u',
+    'ñ': 'n',
   };
 
   String _normalizar(String texto) {

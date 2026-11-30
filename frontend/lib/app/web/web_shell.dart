@@ -219,7 +219,9 @@ class _BarraLateral extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tema = Theme.of(context).textTheme;
-    final activo = esNotificaciones(state) ? -1 : indiceVisible(state, destinosMenu);
+    final activo = esNotificaciones(state)
+        ? -1
+        : indiceVisible(state, destinosMenu);
     return Container(
       width: 248,
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),

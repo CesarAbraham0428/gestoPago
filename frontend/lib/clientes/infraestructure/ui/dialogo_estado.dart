@@ -102,7 +102,10 @@ class _Ilustracion extends StatelessWidget {
           Container(
             width: 104,
             height: 104,
-            decoration: BoxDecoration(shape: BoxShape.circle, color: fondo.withValues(alpha: 0.55)),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: fondo.withValues(alpha: 0.55),
+            ),
           ),
           Container(
             width: 80,

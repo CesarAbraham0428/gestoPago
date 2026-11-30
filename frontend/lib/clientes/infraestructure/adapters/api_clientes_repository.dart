@@ -51,7 +51,11 @@ class ApiClientesRepository implements ClientesRepository {
     do {
       final d = (await _api.post(
         '/clientes/consultar',
-        body: {...filtros.toJson(), 'pagina': pagina, 'tamanio': _tamanioPagina},
+        body: {
+          ...filtros.toJson(),
+          'pagina': pagina,
+          'tamanio': _tamanioPagina,
+        },
       )).dataAsMap;
       final lista = d['datos'];
       if (lista is! List) throw _invalida();
@@ -65,7 +69,10 @@ class ApiClientesRepository implements ClientesRepository {
   }
 
   @override
-  Future<void> cambiarEstado({required String rfc, required bool activo}) async {
+  Future<void> cambiarEstado({
+    required String rfc,
+    required bool activo,
+  }) async {
     await _api.post(
       activo ? '/clientes/activar' : '/clientes/desactivar',
       body: {'rfc': rfc},
