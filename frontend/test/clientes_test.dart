@@ -710,7 +710,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Son 18 dígitos.'), findsOneWidget);
-      expect(find.textContaining('Revisa el correo'), findsOneWidget);
+      expect(find.text('Falta la @ en el correo.'), findsOneWidget);
       expect(find.textContaining('Revisa el RFC'), findsOneWidget);
       expect(find.textContaining('Revisa la CURP'), findsOneWidget);
       expect(find.text('Filtrar clientes'), findsOneWidget);

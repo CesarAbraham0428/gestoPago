@@ -16,7 +16,8 @@ import '../../domain/validadores_credenciales.dart';
 
 /// Pantalla de acceso (adaptador de entrada). Las dos apps comparten esta
 /// pantalla: el formulario va centrado y, en pantallas amplias, dentro de una
-/// tarjeta. El acceso tiene dos pasos: credenciales y código enviado al correo.
+/// tarjeta. El acceso tiene dos pasos: credenciales y código de la app de
+/// autenticación (no se envía nada al correo).
 class LoginPage extends StatelessWidget {
   const LoginPage({super.key, required this.sesion, this.alCrearCuenta});
 
@@ -553,11 +554,25 @@ class _PasoCodigoState extends State<_PasoCodigo> with _EsperaPorLimite {
               else
                 _EnlaceDeApp(enrolamiento: enrolamiento),
               const SizedBox(height: 10),
-              Text(
-                'Tienes ${widget.desafio.vigencia.inMinutes} minutos para '
-                'terminar este paso.',
-                style: tema.bodySmall?.copyWith(color: AppColors.tintaSuave),
-                textAlign: TextAlign.center,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(
+                    Icons.timer_outlined,
+                    size: 16,
+                    color: AppColors.marca,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'El código cambia cada 30 segundos.',
+                      style: tema.bodySmall?.copyWith(
+                        color: AppColors.tintaSuave,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 20),
               if (_error != null) ...[

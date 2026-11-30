@@ -5,6 +5,7 @@ import '../../../core/catalogos/catalogos.dart';
 import '../../../core/error/app_exception.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/ui/aviso_tecleo.dart';
 import '../../../core/ui/marco_acceso.dart';
 import '../../../core/ui/requisito_password.dart';
 import '../../../core/ui/selector_catalogo.dart';
@@ -54,7 +55,7 @@ const List<_Paso> _pasos = [
   ),
   (
     titulo: 'Tu domicilio',
-    subtitulo: 'Opcional: dónde vives actualmente.',
+    subtitulo: 'Opcional: si lo capturas, llena todos los campos.',
     etiqueta: 'Domicilio',
     icono: Icons.home_outlined,
     color: AppColors.coral,
@@ -144,6 +145,10 @@ class _RegistroPageState extends State<RegistroPage> {
     'curp': ('curp', 'Esta CURP ya está registrada.'),
     'rfc': ('rfc', 'Este RFC ya está registrado.'),
     'telefonoMovil': ('telefonoMovil', 'Este teléfono ya está registrado.'),
+    'telefonoAlternativo': (
+      'telefonoAlternativo',
+      'Este número es el móvil de otra cuenta.',
+    ),
     'correoElectronico': (
       'correo',
       'Este correo ya está registrado. Inicia sesión o usa otro.',
@@ -163,6 +168,7 @@ class _RegistroPageState extends State<RegistroPage> {
   bool _ocultar = true;
   bool _ocultarConfirmacion = true;
   bool _enviando = false;
+  bool _intentoContinuar = false;
   bool _creada = false;
   double _altoMinimo = 0;
   String? _error;
@@ -245,12 +251,15 @@ class _RegistroPageState extends State<RegistroPage> {
       'curp': _t('curp').toUpperCase(),
       'rfc': _t('rfc').toUpperCase(),
       'telefonoMovil': _t('telefonoMovil'),
+      if (_t('telefonoAlternativo').isNotEmpty)
+        'telefonoAlternativo': _t('telefonoAlternativo'),
     },
     final p when p == _pasos.length - 1 => {'correoElectronico': _t('correo')},
     _ => const {},
   };
 
   Future<void> _siguiente() async {
+    _intentoContinuar = true;
     if (_enviando || !(_claves[_paso].currentState?.validate() ?? false)) {
       return;
     }
@@ -259,6 +268,7 @@ class _RegistroPageState extends State<RegistroPage> {
     if (comprobar.isEmpty && !ultimo) {
       setState(() {
         _paso++;
+        _intentoContinuar = false;
         _error = null;
       });
       return;
@@ -284,7 +294,12 @@ class _RegistroPageState extends State<RegistroPage> {
         return;
       }
       if (!ultimo) {
-        if (mounted) setState(() => _paso++);
+        if (mounted) {
+          setState(() {
+            _paso++;
+            _intentoContinuar = false;
+          });
+        }
         return;
       }
       await widget.registro.registrar(_datos());
@@ -312,12 +327,14 @@ class _RegistroPageState extends State<RegistroPage> {
     _claves[_paso].currentState?.reset();
     setState(() {
       _paso++;
+      _intentoContinuar = false;
       _error = null;
     });
   }
 
   void _atras() => setState(() {
     _paso--;
+    _intentoContinuar = false;
     _error = null;
   });
 
@@ -513,6 +530,7 @@ class _RegistroPageState extends State<RegistroPage> {
         'primerNombre',
         'Primer nombre',
         validator: (v) => ValidadoresRegistro.nombre(v, min: 3),
+        letras: true,
         max: 50,
         capitalizar: TextCapitalization.words,
         hints: [AutofillHints.givenName],
@@ -521,6 +539,7 @@ class _RegistroPageState extends State<RegistroPage> {
         'segundoNombre',
         'Segundo nombre (opcional)',
         validator: (v) => ValidadoresRegistro.nombre(v, opcional: true, min: 3),
+        letras: true,
         max: 50,
         capitalizar: TextCapitalization.words,
       ),
@@ -530,6 +549,7 @@ class _RegistroPageState extends State<RegistroPage> {
         'apellidoPaterno',
         'Apellido paterno',
         validator: ValidadoresRegistro.nombre,
+        letras: true,
         max: 50,
         capitalizar: TextCapitalization.words,
         hints: [AutofillHints.familyName],
@@ -538,6 +558,7 @@ class _RegistroPageState extends State<RegistroPage> {
         'apellidoMaterno',
         'Apellido materno',
         validator: ValidadoresRegistro.nombre,
+        letras: true,
         max: 50,
         capitalizar: TextCapitalization.words,
       ),
@@ -610,10 +631,12 @@ class _RegistroPageState extends State<RegistroPage> {
       _campo(
         'telefonoAlternativo',
         'Teléfono alternativo (opcional)',
-        validator: (v) => ValidadoresRegistro.telefono(v, opcional: true),
+        validator: (v) =>
+            ValidadoresRegistro.telefonoAlternativo(v, _t('telefonoMovil')),
         max: 10,
         teclado: TextInputType.phone,
         soloDigitos: true,
+        unico: true,
       ),
     ]),
   ]);
@@ -621,8 +644,11 @@ class _RegistroPageState extends State<RegistroPage> {
   Widget _empresa() => _Columna(gap: _gap, [
     _campo(
       'empresa',
-      'Empresa donde trabajas',
-      validator: (v) => ValidadoresRegistro.requerido(v, max: 50),
+      'Empresa donde trabajas (opcional)',
+      validator: ValidadoresRegistro.empresa,
+      opcional: true,
+      espacios: true,
+      letras: true,
       max: 50,
       capitalizar: TextCapitalization.words,
       hints: [AutofillHints.organizationName],
@@ -631,29 +657,34 @@ class _RegistroPageState extends State<RegistroPage> {
       SelectorCatalogo(
         key: const ValueKey('reg-ocupacion'),
         controlador: _c['ocupacion']!,
-        etiqueta: 'Ocupación',
+        etiqueta: 'Ocupación (opcional)',
         opciones: _listas.ocupaciones,
         habilitado: !_enviando,
+        opcional: true,
       ),
       _campo(
         'ingresoMensual',
-        'Ingreso mensual (MXN)',
-        validator: ValidadoresRegistro.ingreso,
-        max: 17,
-        seguro:
-            false, // lleva punto decimal; `ingreso` rechaza todo lo no numérico
-        teclado: const TextInputType.numberWithOptions(decimal: true),
+        'Ingreso mensual (opcional)',
+        validator: (v) => ValidadoresRegistro.ingreso(v, entero: true),
+        opcional: true,
+        soloDigitos: true, // sin punto decimal: solo pesos enteros
+        max: 16,
+        teclado: TextInputType.number,
         prefijo: r'$ ',
       ),
     ]),
   ]);
 
-  Widget _domicilio() => _Columna(gap: _gap, [
+  // Más separación que en otros pasos: apilados, sus etiquetas flotantes quedaban pegadas.
+  Widget _domicilio() => _Columna(gap: _gap + 6, [
     // La calle va sola: compartir fila con los números dejaba las etiquetas cortadas.
     _campo(
       'calle',
       'Calle',
-      validator: (v) => ValidadoresRegistro.requerido(v, min: 3, max: 100),
+      validator: ValidadoresRegistro.textoDomicilio,
+      opcional: true,
+      espacios: true,
+      letras: true,
       max: 100,
       capitalizar: TextCapitalization.words,
       hints: [AutofillHints.streetAddressLine1],
@@ -662,61 +693,74 @@ class _RegistroPageState extends State<RegistroPage> {
       _campo(
         'numeroExterior',
         'Número exterior',
-        validator: (v) => ValidadoresRegistro.requerido(v, max: 50),
-        max: 50,
+        validator: ValidadoresRegistro.numeroDomicilio,
+        opcional: true,
+        espacios: true,
+        max: 10,
       ),
       _campo(
         'numeroInterior',
         'Número interior (opcional)',
-        validator: TextoSeguro.validar,
-        max: 50,
+        validator: (v) =>
+            ValidadoresRegistro.numeroDomicilio(v, opcional: true),
+        espacios: true,
+        max: 10,
       ),
     ]),
+    _campo(
+      'colonia',
+      'Colonia',
+      validator: ValidadoresRegistro.textoDomicilio,
+      opcional: true,
+      espacios: true,
+      letras: true,
+      max: 100,
+      capitalizar: TextCapitalization.words,
+    ),
     _fila(
-      flex: [3, 2],
+      flex: [2, 3],
+      minAncho: 360,
       [
-        _campo(
-          'colonia',
-          'Colonia',
-          validator: (v) => ValidadoresRegistro.requerido(v, min: 3, max: 100),
-          max: 100,
-          capitalizar: TextCapitalization.words,
-        ),
         _campo(
           'codigoPostal',
           'Código postal',
           validator: ValidadoresRegistro.codigoPostal,
+          opcional: true,
           max: 5,
           teclado: TextInputType.number,
           soloDigitos: true,
           hints: [AutofillHints.postalCode],
         ),
+        SelectorCatalogo(
+          key: const ValueKey('reg-pais'),
+          controlador: _c['pais']!,
+          etiqueta: 'País',
+          opciones: _listas.paises,
+          habilitado: !_enviando,
+        ),
       ],
     ),
-    _fila(minAncho: 460, [
-      _campo(
-        'municipio',
-        'Municipio',
-        validator: ValidadoresRegistro.requerido,
-        max: 250,
-        capitalizar: TextCapitalization.words,
-      ),
-      _campo(
-        'estado',
-        'Estado',
-        validator: ValidadoresRegistro.requerido,
-        max: 250,
-        capitalizar: TextCapitalization.words,
-        hints: [AutofillHints.addressState],
-      ),
-      SelectorCatalogo(
-        key: const ValueKey('reg-pais'),
-        controlador: _c['pais']!,
-        etiqueta: 'País',
-        opciones: _listas.paises,
-        habilitado: !_enviando,
-      ),
-    ]),
+    _campo(
+      'municipio',
+      'Municipio',
+      validator: ValidadoresRegistro.textoDomicilio,
+      opcional: true,
+      espacios: true,
+      letras: true,
+      max: 100,
+      capitalizar: TextCapitalization.words,
+    ),
+    _campo(
+      'estado',
+      'Estado',
+      validator: ValidadoresRegistro.textoDomicilio,
+      opcional: true,
+      espacios: true,
+      letras: true,
+      max: 100,
+      capitalizar: TextCapitalization.words,
+      hints: [AutofillHints.addressState],
+    ),
   ]);
 
   Widget _acceso() => AutofillGroup(
@@ -724,12 +768,13 @@ class _RegistroPageState extends State<RegistroPage> {
       _campo(
         'correo',
         'Correo electrónico',
-        validator: ValidadoresRegistro.correo,
+        validator: (v) => ValidadoresRegistro.correo(v, soloComunes: true),
         max: 100,
         unico: true,
         seguro: false, // lleva @ y puntos; `correo` rechaza símbolos peligrosos
         teclado: TextInputType.emailAddress,
         hints: [AutofillHints.email],
+        icono: Icons.mail_outline,
       ),
       _fila([
         TextFormField(
@@ -821,35 +866,69 @@ class _RegistroPageState extends State<RegistroPage> {
     bool mayusculas = false,
     bool unico = false,
     bool seguro = true,
+    bool espacios = false,
+    bool letras = false,
+    bool monto = false,
     List<String> hints = const [],
     String? prefijo,
-  }) => TextFormField(
-    key: ValueKey('reg-$nombre'),
-    controller: _c[nombre],
-    readOnly:
-        _enviando, // no `enabled`: ver el login (en web se pierde el foco)
-    keyboardType: teclado,
-    textCapitalization: mayusculas
-        ? TextCapitalization.characters
-        : capitalizar,
-    autofillHints: hints,
-    inputFormatters: [
-      LengthLimitingTextInputFormatter(max),
-      if (seguro) TextoSeguro.formato,
-      if (soloDigitos) FilteringTextInputFormatter.digitsOnly,
-      if (mayusculas)
-        TextInputFormatter.withFunction(
-          (_, n) => n.copyWith(text: n.text.toUpperCase()),
-        ),
-    ],
-    decoration: InputDecoration(labelText: etiqueta, prefixText: prefijo),
-    // Se valida mientras se escribe (sin esperar a "Continuar"); los datos únicos además
-    // se revalidan al editarlos para quitar el aviso de "repetido".
-    autovalidateMode: AutovalidateMode.onUserInteraction,
-    validator: unico
-        ? (v) => validator?.call(v) ?? _avisoRepetido(nombre, v)
-        : validator,
+    IconData? icono,
+    bool opcional = false,
+  }) => AvisoTecleo(
+    builder: (avisar) => TextFormField(
+      key: ValueKey('reg-$nombre'),
+      controller: _c[nombre],
+      readOnly:
+          _enviando, // no `enabled`: ver el login (en web se pierde el foco)
+      keyboardType: teclado,
+      textCapitalization: mayusculas
+          ? TextCapitalization.characters
+          : capitalizar,
+      autofillHints: hints,
+      // Lo que se descarta al teclear se explica bajo el campo (AvisoTecleo).
+      inputFormatters: [
+        if (monto)
+          TextoSeguro.monto(max: max, alRechazar: avisar)
+        else if (soloDigitos)
+          TextoSeguro.soloNumeros(max: max, alRechazar: avisar)
+        else if (seguro)
+          TextoSeguro.formato(
+            espacios: espacios,
+            numeros: !letras,
+            max: max,
+            alRechazar: avisar,
+          )
+        else
+          LengthLimitingTextInputFormatter(max),
+        if (mayusculas)
+          TextInputFormatter.withFunction(
+            (_, n) => n.copyWith(text: n.text.toUpperCase()),
+          ),
+      ],
+      decoration: InputDecoration(
+        labelText: etiqueta,
+        prefixText: prefijo,
+        prefixIcon: icono == null ? null : Icon(icono, color: AppColors.marca),
+      ),
+      // Se valida mientras se escribe (sin esperar a "Continuar"); los datos únicos además
+      // se revalidan al editarlos para quitar el aviso de "repetido".
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      validator: unico
+          ? (v) => validator?.call(v) ?? _avisoRepetido(nombre, v)
+          : opcional
+          // Vacío solo falla si el paso exige completarse (ver `_domicilioIncompleto`).
+          ? (v) => (v ?? '').trim().isEmpty && !_domicilioIncompleto
+                ? null
+                : validator?.call(v)
+          : validator,
+    ),
   );
+
+  /// El domicilio es todo o nada: tras pulsar "Continuar", si se llenó algún campo
+  /// se piden los demás. Sin eso, un domicilio a medias se descartaría en silencio.
+  bool get _domicilioIncompleto =>
+      _paso == _pasoDomicilio &&
+      _intentoContinuar &&
+      _camposDomicilio.any((k) => _t(k).isNotEmpty);
 
   Widget _desplegable(
     String etiqueta,

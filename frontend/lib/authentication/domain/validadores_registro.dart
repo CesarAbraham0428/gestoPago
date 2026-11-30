@@ -1,5 +1,6 @@
 import '../../core/format/formatters.dart';
 import '../../core/validation/texto_seguro.dart';
+import 'validadores_credenciales.dart';
 
 /// Validaciones previas al envío del registro. Replican las reglas de
 /// `ClienteRequest` de la API para evitar viajes inútiles; el servidor sigue
@@ -19,13 +20,35 @@ class ValidadoresRegistro {
     r'^[A-ZÑ&]{3,4}[0-9]{2}(0[1-9]|1[0-2])(0[1-9]|[12][0-9]|3[01])[A-Z0-9]{3}$',
   );
 
-  static String? requerido(String? v, {int min = 1, int max = 250}) {
+  /// [letras] no admite números (nombres de calle, colonia, municipio, estado, empresa).
+  static String? requerido(
+    String? v, {
+    int min = 1,
+    int max = 250,
+    bool letras = false,
+  }) {
     final t = v?.trim() ?? '';
     if (t.isEmpty) return _obligatorio;
-    final inseguro = TextoSeguro.validar(v);
+    final inseguro = letras
+        ? TextoSeguro.validarLetras(v)
+        : TextoSeguro.validar(v);
     if (inseguro != null) return inseguro;
     if (t.length < min) return 'Mínimo $min caracteres.';
     return t.length > max ? 'Máximo $max caracteres.' : null;
+  }
+
+  /// Domicilio (registro y perfil comparten estas reglas, igual que `DomicilioRequest`):
+  /// calle, colonia, municipio y estado: solo letras, de 3 a 100 caracteres.
+  static String? textoDomicilio(String? v) =>
+      requerido(v, min: 3, max: 100, letras: true);
+
+  /// Empresa: solo letras, hasta 50 caracteres.
+  static String? empresa(String? v) => requerido(v, max: 50, letras: true);
+
+  /// Número exterior (obligatorio) o interior ([opcional]): de 1 a 10 caracteres.
+  static String? numeroDomicilio(String? v, {bool opcional = false}) {
+    if ((v ?? '').trim().isEmpty && opcional) return null;
+    return requerido(v, max: 10);
   }
 
   /// Nombre o apellido: solo letras (sin espacios), de [min] a 50 caracteres.
@@ -60,6 +83,16 @@ class ValidadoresRegistro {
     return RegExp(r'^\d{10}$').hasMatch(t) ? null : 'Debe tener 10 dígitos.';
   }
 
+  /// Teléfono alternativo (opcional): 10 dígitos y distinto del [movil] propio.
+  /// Que no sea el móvil de otra cuenta lo decide el servidor.
+  static String? telefonoAlternativo(String? v, String movil) {
+    final error = telefono(v, opcional: true);
+    if (error != null) return error;
+    return (v ?? '').trim() == movil.trim() && movil.trim().isNotEmpty
+        ? 'Debe ser distinto al teléfono móvil.'
+        : null;
+  }
+
   static String? codigoPostal(String? v) {
     final t = v?.trim() ?? '';
     if (t.isEmpty) return _obligatorio;
@@ -73,13 +106,39 @@ class ValidadoresRegistro {
     r'^[A-Za-z0-9._-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$',
   );
 
-  static String? correo(String? v) {
+  /// [soloComunes]: solo correos de los proveedores más usados (el registro). Los
+  /// filtros de clientes usan la misma función sin esa restricción.
+  static String? correo(String? v, {bool soloComunes = false}) {
     final t = (v ?? '').trim();
     if (t.isEmpty) return _obligatorio;
-    return t.length > 100 || !_correo.hasMatch(t)
-        ? 'Revisa el correo: debe verse como nombre@dominio.com.'
-        : null;
+    final estructura = ValidadoresCredenciales.estructuraCorreo(t);
+    if (estructura != null) return estructura;
+    if (!_correo.hasMatch(t)) {
+      return 'Usa solo letras, números, punto, guion y guion bajo.';
+    }
+    return !soloComunes ||
+            _dominiosComunes.contains(t.split('@').last.toLowerCase())
+        ? null
+        : 'Usa un correo de Gmail, Outlook, Hotmail, Yahoo o iCloud.';
   }
+
+  static const _dominiosComunes = {
+    'gmail.com',
+    'outlook.com',
+    'outlook.es',
+    'hotmail.com',
+    'hotmail.es',
+    'live.com',
+    'live.com.mx',
+    'msn.com',
+    'yahoo.com',
+    'yahoo.com.mx',
+    'yahoo.es',
+    'icloud.com',
+    'me.com',
+    'proton.me',
+    'protonmail.com',
+  };
 
   /// Fecha de nacimiento más reciente permitida: hace exactamente 18 años
   /// (igual que `minusYears(18)` del servidor; el 29 de febrero cae en el 28).
@@ -99,9 +158,20 @@ class ValidadoresRegistro {
         : null;
   }
 
-  static String? ingreso(String? v, {bool opcional = false}) {
+  /// [entero]: solo pesos completos, sin punto decimal (el registro).
+  static String? ingreso(
+    String? v, {
+    bool opcional = false,
+    bool entero = false,
+  }) {
     final t = v?.trim() ?? '';
     if (t.isEmpty) return opcional ? null : _obligatorio;
+    if (entero) {
+      if (!RegExp(r'^\d{1,16}$').hasMatch(t)) {
+        return 'Escribe solo números enteros, sin punto decimal.';
+      }
+      return int.parse(t) > 0 ? null : 'Escribe un monto mayor a 0.';
+    }
     final monto = parseMonto(t);
     return monto == null || monto <= 0
         ? 'Escribe un monto mayor a 0 (máximo 2 decimales).'

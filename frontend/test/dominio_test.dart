@@ -79,7 +79,7 @@ void main() {
     test('correo', () {
       expect(ValidadoresCredenciales.correo(null), isNotNull);
       expect(ValidadoresCredenciales.correo('  '), isNotNull);
-      expect(ValidadoresCredenciales.correo('sin-arroba'), contains('Revisa'));
+      expect(ValidadoresCredenciales.correo('sin-arroba'), contains('Falta la @'));
       expect(ValidadoresCredenciales.correo('${'a' * 100}@b.com'), isNotNull);
       expect(ValidadoresCredenciales.correo('ana@example.com'), isNull);
     });
