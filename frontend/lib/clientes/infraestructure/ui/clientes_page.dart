@@ -766,7 +766,12 @@ class _DetalleState extends State<_Detalle> {
                   color: AppColors.marca,
                   fondo: AppColors.marcaTenue,
                   filas: {
-                    'Nombre': p.nombreCompleto,
+                    'Primer nombre': p.primerNombre,
+                    // Opcional: sin dato no se muestra la fila (igual que en Mi perfil).
+                    if (p.segundoNombre?.trim().isNotEmpty ?? false)
+                      'Segundo nombre': p.segundoNombre,
+                    'Apellido paterno': p.apellidoPaterno,
+                    'Apellido materno': p.apellidoMaterno,
                     'Fecha de nacimiento': formatoFecha(p.fechaNacimiento),
                     'Sexo': p.sexo,
                     'Estado civil': p.estadoCivil,
