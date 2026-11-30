@@ -717,6 +717,27 @@ void main() {
       expect(falso.filtrosPedidos, hasLength(pedidos));
     });
 
+    testWidgets('RFC y CURP marcan error en vivo y no admiten más caracteres del máximo', (tester) async {
+      await abrir(tester);
+
+      await tester.tap(find.text('Filtros'));
+      await tester.pumpAndSettle();
+      final rfc = find.widgetWithText(TextFormField, 'RFC');
+      final curp = find.widgetWithText(TextFormField, 'CURP');
+      await tester.enterText(rfc, 'xaxx0101');
+      await tester.enterText(curp, 'xeru9001');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Revisa el RFC'), findsOneWidget);
+      expect(find.textContaining('Revisa la CURP'), findsOneWidget);
+
+      await tester.enterText(rfc, 'XAXX010101ABC99');
+      await tester.enterText(curp, 'XERU900101HDFRZN0999');
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextFormField>(rfc).controller!.text, 'XAXX010101ABC');
+      expect(tester.widget<TextFormField>(curp).controller!.text, 'XERU900101HDFRZN09');
+      expect(find.textContaining('Revisa'), findsNothing);
+    });
+
     testWidgets('RFC y CURP válidos se envían en mayúsculas', (tester) async {
       final (c, _) = await abrir(tester);
 
