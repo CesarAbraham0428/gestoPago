@@ -36,7 +36,7 @@ URL local predeterminada: `http://localhost:8080`. El registro y los dos pasos d
 | POST | `/auth/verificar` | Paso 2: valida `desafioId` y el `codigo` TOTP de 6 dígitos de la app autenticadora en el servidor y entrega el JWT. `cerrarSesionAnterior: true` confirma terminar la sesión abierta en otro dispositivo (409 si no). |
 | POST | `/auth/logout` | Cierra la sesión del usuario; su JWT deja de ser válido de inmediato. |
 | GET | `/auth/sesion/eventos` | Canal Server-Sent Events (`text/event-stream`) de la sesión del JWT. Envía `conectado` al abrir, un comentario de latido cada 25 s y `sesion_cerrada` (con el motivo en `data`) en cuanto la sesión se cierra o la reemplaza otro dispositivo (después cierra el canal) y `notificacion` (JSON de la notificación) por cada aviso nuevo del usuario. 401 si la sesión ya no era válida al conectar. |
-| POST | `/clientes/disponibilidad` | Público. Recibe `curp`, `rfc`, `telefonoMovil` y/o `correoElectronico` y devuelve `datos.duplicados` con los que ya pertenecen a otra cuenta. |
+| POST | `/clientes/disponibilidad` | Público. Recibe `curp`, `rfc`, `telefonoMovil`, `telefonoAlternativo` (marca si es el móvil de otra cuenta) y/o `correoElectronico` y devuelve `datos.duplicados` con los que ya pertenecen a otra cuenta. |
 | POST | `/clientes/consultar` | Consultar clientes completos con filtros en un request JSON. |
 | PATCH | `/clientes` | Identificar por RFC/CURP y modificar solo los campos enviados. |
 | POST | `/clientes/desactivar` | Dar de baja lógica mediante RFC o CURP. |

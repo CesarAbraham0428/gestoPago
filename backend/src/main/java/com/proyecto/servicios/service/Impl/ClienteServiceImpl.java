@@ -104,6 +104,9 @@ public class ClienteServiceImpl implements ClienteService {
         if (r.telefonoMovil() != null && clientes.existsByTelefonoMovil(r.telefonoMovil())) {
             duplicados.add(DatosDuplicadosException.TELEFONO);
         }
+        if (r.telefonoAlternativo() != null && clientes.existsByTelefonoMovil(r.telefonoAlternativo())) {
+            duplicados.add(DatosDuplicadosException.TELEFONO_ALTERNATIVO);
+        }
         if (r.correoElectronico() != null
                 && clientes.existsByCorreoElectronicoIgnoreCase(Texto.correo(r.correoElectronico()))) {
             duplicados.add(DatosDuplicadosException.CORREO);
@@ -116,11 +119,12 @@ public class ClienteServiceImpl implements ClienteService {
     public ClienteResponse registrar(ClienteRequest r) {
         PasswordValidator.validar(r.password());
         validarEdad(r.fechaNacimiento());
+        validarAlternativoDistinto(r.telefonoMovil(), r.telefonoAlternativo());
         String curp = Texto.identidad(r.curp());
         String rfc = Texto.identidad(r.rfc());
         String correo = Texto.correo(r.correoElectronico());
-        List<String> duplicados = datosDuplicados(
-                new ClienteDisponibilidadRequest(curp, rfc, r.telefonoMovil(), correo));
+        List<String> duplicados = datosDuplicados(new ClienteDisponibilidadRequest(
+                curp, rfc, r.telefonoMovil(), r.telefonoAlternativo(), correo));
         if (!duplicados.isEmpty()) {
             throw new DatosDuplicadosException(duplicados);
         }
@@ -238,6 +242,12 @@ public class ClienteServiceImpl implements ClienteService {
         em.clear();
     }
 
+    private static void validarAlternativoDistinto(String movil, String alternativo) {
+        if (alternativo != null && alternativo.equals(movil)) {
+            throw new ValidacionException("El teléfono alternativo debe ser distinto al móvil");
+        }
+    }
+
     private ClienteResponse aplicarActualizacion(Cliente cliente, ClienteActualizacionRequest r) {
         Integer id = cliente.getId();
         validarEdad(r.fechaNacimiento());
@@ -249,6 +259,13 @@ public class ClienteServiceImpl implements ClienteService {
         }
         if (clientes.existsByTelefonoMovilAndIdNot(r.telefonoMovil(), id)) {
             throw new DatosDuplicadosException(List.of(DatosDuplicadosException.TELEFONO));
+        }
+        validarAlternativoDistinto(r.telefonoMovil(), r.telefonoAlternativo());
+        // Solo si cambia: un alternativo anterior a esta regla no bloquea editar lo demás.
+        if (r.telefonoAlternativo() != null
+                && !r.telefonoAlternativo().equals(cliente.getTelefonoAlternativo())
+                && clientes.existsByTelefonoMovilAndIdNot(r.telefonoAlternativo(), id)) {
+            throw new DatosDuplicadosException(List.of(DatosDuplicadosException.TELEFONO_ALTERNATIVO));
         }
         copiarDatos(cliente, r);
         if (r.domicilio() != null) {

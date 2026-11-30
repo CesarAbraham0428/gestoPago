@@ -99,8 +99,8 @@ class ClienteValidationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"calle,Ab", "colonia,Ab"})
-    void calleYColoniaPidenAlMenos3Caracteres(String campo, String valor) throws Exception {
+    @CsvSource({"calle,Ab", "colonia,Ab", "municipio,Ab", "estado,Ab"})
+    void textosDeDomicilioPidenDe3a100Caracteres(String campo, String valor) throws Exception {
         ObjectNode body = registro();
         ((ObjectNode) body.get("domicilio")).put(campo, valor);
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
@@ -108,6 +108,17 @@ class ClienteValidationTest {
         ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(101));
         assertFalse(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
         ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(100));
+        assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"numeroExterior", "numeroInterior"})
+    void numerosDeDomicilioPidenDe1a10Caracteres(String campo) throws Exception {
+        ObjectNode body = registro();
+        ((ObjectNode) body.get("domicilio")).put(campo, "12345678901");
+        assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
+            .anyMatch(v -> v.getPropertyPath().toString().equals("domicilio." + campo)));
+        ((ObjectNode) body.get("domicilio")).put(campo, "1234567890");
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
     }
 
