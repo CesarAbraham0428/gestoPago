@@ -38,6 +38,9 @@ class _HistorialPageState extends State<HistorialPage> {
     // Siempre se vuelve a consultar al entrar (un pago rechazado o pendiente no pasa por la compra),
     // pero en segundo plano: si ya hay compras cargadas se ven al instante.
     // Tras el primer cuadro: notificar durante el build rompería a los demás oyentes del controlador.
+    // El detalle apilado sobre una lista ya cargada no vuelve a consultar: la lista de abajo ya lo hizo.
+    final ref = widget.referenciaSeleccionada;
+    if (ref != null && widget.controller.porReferencia(ref) != null) return;
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => widget.controller.recargar(silencioso: true),
     );

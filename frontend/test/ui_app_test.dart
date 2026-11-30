@@ -8,12 +8,43 @@ import 'package:frontend/app/mobile/mobile_shell.dart';
 import 'package:frontend/app/shell_comun.dart';
 import 'package:frontend/app/web/web_shell.dart';
 import 'package:frontend/authentication/domain/entities/sesion.dart';
+import 'package:frontend/notificaciones/domain/entities/notificacion.dart';
+import 'package:frontend/notificaciones/domain/ports/notificaciones_repository.dart';
 import 'package:frontend/pagos/domain/entities/comprobante.dart';
 import 'package:frontend/pagos/domain/entities/cuenta.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'helpers/falsos.dart';
+
+class _NotificacionesFalso implements NotificacionesRepository {
+  @override
+  Future<PaginaNotificaciones> listar({
+    required int pagina,
+    required int tamanio,
+  }) async => PaginaNotificaciones(
+    elementos: [
+      Notificacion.desdeJson({
+        'id': 1,
+        'tipo': 'PAGO_RECHAZADO',
+        'titulo': 'Pago rechazado',
+        'mensaje': 'No se aplicó el pago.',
+        'upc': 'U1',
+        'leida': false,
+        'fecha': DateTime.now().toUtc().toIso8601String(),
+      })!,
+    ],
+    pagina: 0,
+    totalPaginas: 1,
+    noLeidas: 1,
+  );
+
+  @override
+  Future<void> marcarLeida(int id) async {}
+
+  @override
+  Future<void> marcarTodasLeidas() async {}
+}
 
 void main() {
   setUpAll(() => initializeDateFormatting('es_MX'));
@@ -36,6 +67,7 @@ void main() {
     final deps = Dependencias.crear(
       autenticacion: GatewayFalso(),
       almacenSesion: AlmacenFalso()..guardada = sesion,
+      notificacionesRepositorio: _NotificacionesFalso(),
       clientesRepositorio: ClientesFalso(),
       catalogoRepositorio: CatalogoFalso(() async => productos),
       pagosRepositorio: pagos,
@@ -193,6 +225,75 @@ void main() {
     });
   });
 
+  group('botón atrás', () {
+    String ruta(WidgetTester tester) =>
+        router(tester).routerDelegate.currentConfiguration.last.matchedLocation;
+
+    testWidgets('del detalle de una compra vuelve al historial, no sale', (
+      tester,
+    ) async {
+      final deps = await crear(sesion: sesionPrueba());
+      await abrir(
+        tester,
+        deps,
+        construirShellMovil,
+        tamano: const Size(420, 900),
+      );
+      await tester.tap(find.text('Compras'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recarga 50'));
+      await tester.pumpAndSettle();
+      expect(ruta(tester), '/compras/U1');
+
+      // Botón atrás del sistema: devuelve true si la app lo atendió (no salió).
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(ruta(tester), '/compras');
+      await cerrar(tester, deps);
+    });
+
+    testWidgets('de "Ver compra" vuelve a notificaciones (flecha y sistema)', (
+      tester,
+    ) async {
+      final deps = await crear(sesion: sesionPrueba());
+      await abrir(
+        tester,
+        deps,
+        construirShellMovil,
+        tamano: const Size(420, 900),
+      );
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) =>
+              w is IconButton && (w.tooltip ?? '').startsWith('Notificaciones'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(ruta(tester), '/notificaciones');
+
+      await tester.tap(find.text('Ver compra'));
+      await tester.pumpAndSettle();
+      expect(ruta(tester), '/compras/U1');
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      expect(ruta(tester), '/notificaciones');
+
+      await tester.tap(find.text('Todas'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ver compra'));
+      await tester.pumpAndSettle();
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(ruta(tester), '/notificaciones');
+
+      // Y desde notificaciones, atrás regresa al catálogo de donde se abrió.
+      await tester.tap(find.byTooltip('Volver'));
+      await tester.pumpAndSettle();
+      expect(ruta(tester), '/catalogo');
+      await cerrar(tester, deps);
+    });
+  });
+
   group('compra completa desde la app', () {
     testWidgets('comprar y pasar al historial', (tester) async {
       final deps = await crear(sesion: sesionPrueba());
@@ -234,14 +335,16 @@ void main() {
 
       await tester.tap(find.byTooltip('Tu cuenta'));
       await tester.pumpAndSettle();
-      expect(find.text('Ana Pérez'), findsOneWidget);
+      expect(find.text('Ana'), findsOneWidget);
+      expect(find.text('Ana Pérez'), findsNothing);
+      expect(find.text('ana@example.com'), findsNothing);
       await tester.tap(find.text('Cerrar sesión'));
       await tester.pumpAndSettle();
       expect(find.text('¿Cerrar sesión?'), findsOneWidget);
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Mis compras'));
+      await tester.tap(find.text('Compras'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Catálogo').last);
       await tester.pumpAndSettle();
@@ -280,8 +383,8 @@ void main() {
       );
       await tester.tap(find.byTooltip('Tu cuenta'));
       await tester.pumpAndSettle();
-      expect(find.text('Tu cuenta'), findsWidgets);
-      expect(find.text('solo@example.com'), findsOneWidget);
+      expect(find.text('solo'), findsOneWidget);
+      expect(find.text('solo@example.com'), findsNothing);
       await tester.tapAt(const Offset(5, 5)); // cerrar el menú
       await tester.pumpAndSettle();
       await cerrar(tester, deps);

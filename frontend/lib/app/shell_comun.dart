@@ -53,6 +53,7 @@ const destinos = [
   DestinoNavegacion(
     ruta: '/compras',
     etiqueta: 'Mis compras',
+    etiquetaCorta: 'Compras',
     icono: Icons.receipt_long_outlined,
     iconoActivo: Icons.receipt_long,
     color: AppColors.azul,
@@ -117,8 +118,9 @@ bool esNotificaciones(GoRouterState state) =>
     state.uri.path == destinoNotificaciones.ruta;
 
 /// Destino que describe la pantalla activa (el menú o la bandeja de avisos).
-DestinoNavegacion destinoActual(GoRouterState state) =>
-    esNotificaciones(state) ? destinoNotificaciones : destinos[indiceDestino(state)];
+DestinoNavegacion destinoActual(GoRouterState state) => esNotificaciones(state)
+    ? destinoNotificaciones
+    : destinos[indiceDestino(state)];
 
 /// Campana del encabezado con el número de avisos sin leer; abre la bandeja.
 class CampanaNotificaciones extends StatelessWidget {
@@ -136,7 +138,10 @@ class CampanaNotificaciones extends StatelessWidget {
         final n = bandeja.noLeidas;
         return IconButton(
           tooltip: n > 0 ? 'Notificaciones ($n sin leer)' : 'Notificaciones',
-          onPressed: () => context.go(destinoNotificaciones.ruta),
+          // push: "atrás" regresa a la pantalla desde la que se abrió la bandeja.
+          onPressed: () {
+            if (!activa) context.push(destinoNotificaciones.ruta);
+          },
           icon: Badge(
             isLabelVisible: n > 0,
             label: Text(n > 99 ? '99+' : '$n'),
@@ -259,7 +264,9 @@ PreferredSizeWidget barraSuperior(
         ? IconButton(
             tooltip: 'Volver',
             icon: const Icon(Icons.arrow_back),
-            onPressed: () => context.go(destinos[indiceDestino(state)].ruta),
+            onPressed: () => context.canPop()
+                ? context.pop()
+                : context.go(destinos[indiceDestino(state)].ruta),
           )
         : null,
     title: Text(tituloPantalla(state)),

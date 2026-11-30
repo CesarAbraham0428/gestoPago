@@ -10,6 +10,8 @@ import '../domain/ports/notificaciones_repository.dart';
 
 enum EstadoNotificaciones { inicial, cargando, listo, error }
 
+enum FiltroNotificaciones { todas, sinLeer, leidas }
+
 /// Bandeja de notificaciones: carga paginada, marcado como leídas y avisos en
 /// tiempo real. Escucha el canal de eventos de la sesión: `conectado` (al abrir
 /// o reabrir el canal, recarga por si se perdió algún aviso) y `notificacion`.
@@ -29,7 +31,7 @@ class NotificacionesController extends ChangeNotifier {
   int _pagina = -1;
   bool _hayMas = false;
   bool _cargandoMas = false;
-  bool _soloNoLeidas = false;
+  FiltroNotificaciones _filtro = FiltroNotificaciones.sinLeer;
   String? _error;
   String? _errorMas;
 
@@ -38,21 +40,25 @@ class NotificacionesController extends ChangeNotifier {
   int get noLeidas => _noLeidas;
   bool get hayMas => _hayMas;
   bool get cargandoMas => _cargandoMas;
-  bool get soloNoLeidas => _soloNoLeidas;
+  FiltroNotificaciones get filtro => _filtro;
   String? get error => _error;
   String? get errorMas => _errorMas;
 
   /// Lo cargado hasta ahora, según el filtro elegido.
-  List<Notificacion> get visibles => _soloNoLeidas
-      ? _items.where((n) => !n.leida).toList(growable: false)
-      : items;
+  List<Notificacion> get visibles => switch (_filtro) {
+    FiltroNotificaciones.todas => items,
+    FiltroNotificaciones.sinLeer =>
+      _items.where((n) => !n.leida).toList(growable: false),
+    FiltroNotificaciones.leidas =>
+      _items.where((n) => n.leida).toList(growable: false),
+  };
 
   /// Avisos que llegan en tiempo real (no los de la carga inicial).
   Stream<Notificacion> get nuevas => _nuevas.stream;
 
-  void filtrarNoLeidas(bool valor) {
-    if (_soloNoLeidas == valor) return;
-    _soloNoLeidas = valor;
+  void filtrar(FiltroNotificaciones valor) {
+    if (_filtro == valor) return;
+    _filtro = valor;
     notifyListeners();
   }
 
@@ -172,7 +178,7 @@ class NotificacionesController extends ChangeNotifier {
     _pagina = -1;
     _hayMas = false;
     _cargandoMas = false;
-    _soloNoLeidas = false;
+    _filtro = FiltroNotificaciones.sinLeer;
     _error = null;
     _errorMas = null;
     notifyListeners();

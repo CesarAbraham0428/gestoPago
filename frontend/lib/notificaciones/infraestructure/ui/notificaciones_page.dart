@@ -29,9 +29,11 @@ class _NotificacionesPageState extends State<NotificacionesPage> {
     super.initState();
     // Siempre se refresca al entrar. Tras el primer cuadro: notificar durante el
     // build rompería a los demás oyentes (la insignia del menú).
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => widget.controller.recargar(silencioso: true),
-    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Cada vez que se abre la bandeja parte en "Sin leer".
+      widget.controller.filtrar(FiltroNotificaciones.sinLeer);
+      widget.controller.recargar(silencioso: true);
+    });
   }
 
   @override
@@ -93,18 +95,23 @@ class _Contenido extends StatelessWidget {
         ),
       );
     } else if (visibles.isEmpty) {
+      final leidas = c.filtro == FiltroNotificaciones.leidas;
       filas.add(
-        const Padding(
-          padding: EdgeInsets.only(top: 24),
+        Padding(
+          padding: const EdgeInsets.only(top: 24),
           child: VistaMensaje(
-            icono: Icons.done_all,
-            color: AppColors.exito,
-            fondo: AppColors.exitoFondo,
-            titulo: 'Estás al día',
-            detalle: 'No tienes notificaciones sin leer.',
+            icono: leidas ? Icons.drafts_outlined : Icons.done_all,
+            color: leidas ? AppColors.indigo : AppColors.exito,
+            fondo: leidas ? AppColors.indigoTenue : AppColors.exitoFondo,
+            titulo: leidas ? 'Sin notificaciones leídas' : 'Estás al día',
+            detalle: leidas
+                ? 'Aquí verás los avisos que ya revisaste.'
+                : 'No tienes notificaciones sin leer.',
           ),
         ),
       );
+      // Puede haber avisos del filtro en páginas aún no cargadas.
+      if (c.hayMas || c.errorMas != null) filas.add(_CargarMas(controller: c));
     } else {
       String? diaActual;
       for (final n in visibles) {
@@ -220,26 +227,29 @@ class _Resumen extends StatelessWidget {
                 ],
               ),
               const SizedBox(width: 14),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 380),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      titulo,
-                      style: tema.titleLarge?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
+              // Flexible: en pantallas angostas el texto se encoge y se parte en líneas.
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 380),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        titulo,
+                        style: tema.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Te avisamos de cada pago aprobado, rechazado o en revisión.',
-                      style: tema.bodyMedium?.copyWith(
-                        color: Colors.white.withValues(alpha: 0.85),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Te avisamos de cada pago aprobado, rechazado o en revisión.',
+                        style: tema.bodyMedium?.copyWith(
+                          color: Colors.white.withValues(alpha: 0.85),
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -272,13 +282,18 @@ class _Filtro extends StatelessWidget {
       children: [
         ChoiceChip(
           label: const Text('Todas'),
-          selected: !controller.soloNoLeidas,
-          onSelected: (_) => controller.filtrarNoLeidas(false),
+          selected: controller.filtro == FiltroNotificaciones.todas,
+          onSelected: (_) => controller.filtrar(FiltroNotificaciones.todas),
         ),
         ChoiceChip(
           label: Text(sinLeer == 0 ? 'Sin leer' : 'Sin leer ($sinLeer)'),
-          selected: controller.soloNoLeidas,
-          onSelected: (_) => controller.filtrarNoLeidas(true),
+          selected: controller.filtro == FiltroNotificaciones.sinLeer,
+          onSelected: (_) => controller.filtrar(FiltroNotificaciones.sinLeer),
+        ),
+        ChoiceChip(
+          label: const Text('Leídas'),
+          selected: controller.filtro == FiltroNotificaciones.leidas,
+          onSelected: (_) => controller.filtrar(FiltroNotificaciones.leidas),
         ),
       ],
     );

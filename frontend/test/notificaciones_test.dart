@@ -52,7 +52,8 @@ class _RepoFalso implements NotificacionesRepository {
   }) async {
     consultas++;
     await bloqueo?.future;
-    if (errorInesperado != null) throw errorInesperado!; // ignore: only_throw_errors
+    if (errorInesperado != null)
+      throw errorInesperado!; // ignore: only_throw_errors
     if (falla) throw const ConexionException();
     return PaginaNotificaciones(
       elementos: lista,
@@ -208,28 +209,31 @@ void main() {
       expect(controller.error, 'No pudimos cargar tus notificaciones.');
     });
 
-    test('cargar más informa el progreso y los errores sin perder la lista', () async {
-      repo.lista = [_n(1)];
-      repo.totalPaginas = 3;
-      await controller.recargar();
+    test(
+      'cargar más informa el progreso y los errores sin perder la lista',
+      () async {
+        repo.lista = [_n(1)];
+        repo.totalPaginas = 3;
+        await controller.recargar();
 
-      repo.bloqueo = Completer<void>();
-      final carga = controller.cargarMas();
-      expect(controller.cargandoMas, isTrue);
-      repo.falla = true;
-      repo.bloqueo!.complete();
-      await carga;
-      expect(controller.cargandoMas, isFalse);
-      expect(controller.errorMas, isNotNull);
+        repo.bloqueo = Completer<void>();
+        final carga = controller.cargarMas();
+        expect(controller.cargandoMas, isTrue);
+        repo.falla = true;
+        repo.bloqueo!.complete();
+        await carga;
+        expect(controller.cargandoMas, isFalse);
+        expect(controller.errorMas, isNotNull);
 
-      repo
-        ..bloqueo = null
-        ..falla = false
-        ..errorInesperado = StateError('boom');
-      await controller.cargarMas();
-      expect(controller.errorMas, 'No pudimos cargar más notificaciones.');
-      expect(controller.items.map((n) => n.id), [1]);
-    });
+        repo
+          ..bloqueo = null
+          ..falla = false
+          ..errorInesperado = StateError('boom');
+        await controller.cargarMas();
+        expect(controller.errorMas, 'No pudimos cargar más notificaciones.');
+        expect(controller.items.map((n) => n.id), [1]);
+      },
+    );
 
     test('si falla marcar todas, se vuelve a consultar', () async {
       repo.lista = [_n(2), _n(1)];
@@ -339,18 +343,22 @@ void main() {
       expect(repo.consultas, greaterThan(1));
     });
 
-    test('el filtro muestra solo las sin leer y limpiar vacía todo', () async {
+    test('los filtros separan sin leer y leídas; limpiar vacía todo', () async {
       repo.lista = [_n(2), _n(1, leida: true)];
       repo.noLeidas = 1;
       await controller.recargar();
 
-      controller.filtrarNoLeidas(true);
+      expect(controller.filtro, FiltroNotificaciones.sinLeer); // por omisión
       expect(controller.visibles.map((n) => n.id), [2]);
+      controller.filtrar(FiltroNotificaciones.leidas);
+      expect(controller.visibles.map((n) => n.id), [1]);
+      controller.filtrar(FiltroNotificaciones.todas);
+      expect(controller.visibles.map((n) => n.id), [2, 1]);
 
       controller.limpiar();
       expect(controller.items, isEmpty);
       expect(controller.noLeidas, 0);
-      expect(controller.soloNoLeidas, isFalse);
+      expect(controller.filtro, FiltroNotificaciones.sinLeer);
       expect(controller.estado, EstadoNotificaciones.inicial);
     });
   });
@@ -362,8 +370,9 @@ void main() {
     Future<void> montar(
       WidgetTester tester, {
       ValueChanged<String>? alVer,
+      Size tamano = const Size(900, 1400),
     }) async {
-      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.physicalSize = tamano;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       await tester.pumpWidget(
@@ -384,6 +393,20 @@ void main() {
       controller = NotificacionesController(repo);
     });
     tearDown(() => controller.dispose());
+
+    testWidgets('el resumen no desborda en pantalla de celular', (
+      tester,
+    ) async {
+      await montar(tester, tamano: const Size(360, 800));
+      expect(tester.takeException(), isNull);
+
+      repo.lista = [_n(2), _n(1)];
+      repo.noLeidas = 2;
+      await controller.recargar();
+      await tester.pumpAndSettle();
+      expect(find.text('Tienes 2 avisos sin leer'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('sin avisos muestra el estado vacío', (tester) async {
       await montar(tester);
@@ -411,6 +434,8 @@ void main() {
       await montar(tester, alVer: (u) => abierta = u);
 
       expect(find.text('Tienes 1 aviso sin leer'), findsOneWidget);
+      await tester.tap(find.text('Todas'));
+      await tester.pumpAndSettle();
       expect(find.text('HOY'), findsOneWidget);
       expect(find.text('AYER'), findsOneWidget);
       expect(find.text('Ver compra'), findsNWidgets(2));
@@ -421,6 +446,39 @@ void main() {
       expect(abierta, 'UPC000000000001');
       expect(repo.leidas, [2]);
       expect(find.text('Estás al día'), findsWidgets);
+    });
+
+    testWidgets('abre en "Sin leer" y "Leídas" muestra solo las leídas', (
+      tester,
+    ) async {
+      repo.lista = [_n(2), _n(1, leida: true)];
+      repo.noLeidas = 1;
+      await montar(tester);
+
+      expect(controller.filtro, FiltroNotificaciones.sinLeer);
+      expect(find.text('Pago aprobado'), findsOneWidget);
+
+      await tester.tap(find.text('Leídas'));
+      await tester.pumpAndSettle();
+      expect(controller.filtro, FiltroNotificaciones.leidas);
+      expect(find.text('Pago aprobado'), findsOneWidget);
+      expect(find.text('Sin notificaciones leídas'), findsNothing);
+
+      await tester.tap(find.text('Todas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pago aprobado'), findsNWidgets(2));
+    });
+
+    testWidgets('"Leídas" sin avisos leídos muestra el estado vacío', (
+      tester,
+    ) async {
+      repo.lista = [_n(2)];
+      repo.noLeidas = 1;
+      await montar(tester);
+
+      await tester.tap(find.text('Leídas'));
+      await tester.pumpAndSettle();
+      expect(find.text('Sin notificaciones leídas'), findsOneWidget);
     });
 
     testWidgets('marcar todo como leído y filtro de sin leer', (tester) async {
@@ -468,10 +526,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Todas'));
       await tester.pumpAndSettle();
-      expect(controller.soloNoLeidas, isFalse);
+      expect(controller.filtro, FiltroNotificaciones.todas);
 
       final antes = repo.consultas;
-      await tester.fling(find.byType(ListView).first, const Offset(0, 400), 1000);
+      await tester.fling(
+        find.byType(ListView).first,
+        const Offset(0, 400),
+        1000,
+      );
       await tester.pumpAndSettle();
 
       expect(repo.consultas, greaterThan(antes));

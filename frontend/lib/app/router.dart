@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -60,22 +62,29 @@ GoRouter crearRouter(Dependencias deps, ConstructorShell shell) {
               ),
             ],
           ),
-          // Hermanas y con la misma llave de página: elegir un pago no crea otra pantalla,
-          // así la lista conserva su estado y su desplazamiento en vez de recargarse.
+          // Hija de /compras (como el catálogo): el detalle queda apilado sobre la
+          // lista, así "atrás" vuelve a ella y la lista conserva su desplazamiento.
           GoRoute(
             path: '/compras',
-            pageBuilder: (context, state) => _paginaHistorial(deps, null),
-          ),
-          GoRoute(
-            path: '/compras/:upc',
-            pageBuilder: (context, state) =>
-                _paginaHistorial(deps, state.pathParameters['upc']),
+            builder: (context, state) => _historial(deps, null),
+            routes: [
+              GoRoute(
+                path: ':upc',
+                builder: (context, state) =>
+                    _historial(deps, state.pathParameters['upc']),
+              ),
+            ],
           ),
           GoRoute(
             path: '/notificaciones',
             builder: (context, state) => NotificacionesPage(
               controller: deps.notificaciones,
-              alVerCompra: (upc) => context.go('/compras/$upc'),
+              // push: "atrás" desde la compra vuelve a las notificaciones.
+              alVerCompra: (upc) {
+                // El aviso puede ser de un pago que la lista aún no refleja.
+                unawaited(deps.historial.recargar(silencioso: true));
+                context.push('/compras/$upc');
+              },
             ),
           ),
           GoRoute(
@@ -137,13 +146,6 @@ Widget _clientes(Dependencias deps, int? id) {
       alSeleccionar: (i) => context.go('/clientes/$i'),
       alVolver: () => context.go('/clientes'),
     ),
-  );
-}
-
-Page<void> _paginaHistorial(Dependencias deps, String? upc) {
-  return NoTransitionPage(
-    key: const ValueKey('compras'),
-    child: _historial(deps, upc),
   );
 }
 
