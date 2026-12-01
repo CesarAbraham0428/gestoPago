@@ -63,3 +63,6 @@ tools/zap-reports/
 
 ### Plugin de SonarQube para Flutter (se descarga aparte, ver README)
 tools/sonar-plugins/
+
+# Catálogo de códigos postales de Correos de México: su licencia no permite redistribuirlo; solo se usa para generar la migración.
+CPdescarga.txt
