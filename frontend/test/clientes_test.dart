@@ -143,6 +143,12 @@ void main() {
       expect(peticiones, ['PATCH /cuentas/estado']);
       expect(cuerpos.single, {'numeroCuenta': '123456789012345678', 'activa': false});
     });
+
+    test('depositar usa POST /cuentas/depositar con el monto entero', () async {
+      await crear().depositar(numeroCuenta: '123456789012345678', monto: 2500);
+      expect(peticiones, ['POST /cuentas/depositar']);
+      expect(cuerpos.single, {'numeroCuenta': '123456789012345678', 'monto': 2500});
+    });
   });
 
   group('FiltrosCliente', () {
@@ -339,6 +345,22 @@ void main() {
         'No pudimos cambiar el estado de la cuenta bancaria.',
       );
       expect(falso.cambiosCuentas, isEmpty);
+    });
+
+    test('depositar guarda el monto y devuelve el mensaje del servidor o uno por defecto', () async {
+      final falso = repo();
+      final c = ClientesController(falso);
+      await c.cargar();
+
+      expect(await c.depositar('000000000000000002', monto: 100000), isNull);
+      expect(falso.depositos, [(numeroCuenta: '000000000000000002', monto: 100000)]);
+      expect((c.cambiandoId, c.cambiandoCuenta), (null, null));
+
+      falso.errorCuenta = const ApiException(403, 'Sin permiso');
+      expect(await c.depositar('000000000000000002', monto: 10), 'Sin permiso');
+      falso.errorCuenta = StateError('boom');
+      expect(await c.depositar('000000000000000002', monto: 10), 'No pudimos ingresar el dinero.');
+      expect(falso.depositos, hasLength(1));
     });
 
     test('no se encadenan dos cambios a la vez', () async {
@@ -589,6 +611,59 @@ void main() {
       await drenarToasts(tester);
     });
 
+    testWidgets('ingresar dinero solo admite dígitos y hasta 100,000', (tester) async {
+      final (_, falso) = await abrir(tester, id: 2);
+      await verCuentas(tester);
+      final boton = find.byKey(const ValueKey('deposito-000000000000000002'));
+      await tester.ensureVisible(boton);
+      await tester.tap(boton);
+      await tester.pumpAndSettle();
+
+      final campo = find.byKey(const ValueKey('monto-deposito'));
+      final confirmar = find.byKey(const ValueKey('confirmar-deposito'));
+      String texto() => tester.widget<TextField>(campo).controller!.text;
+      bool habilitado() => tester.widget<FilledButton>(confirmar).onPressed != null;
+
+      expect(habilitado(), isFalse);
+      await tester.enterText(campo, 'a1 b2.5-3\$');
+      await tester.pump();
+      expect(texto(), '1253');
+      expect(find.text('Solo se permiten números.'), findsOneWidget);
+      expect(habilitado(), isTrue);
+
+      await tester.enterText(campo, '100001');
+      await tester.pump();
+      expect(find.textContaining('No puedes ingresar más de'), findsOneWidget);
+      expect(find.text('Máximo por ingreso: \$100,000.00', findRichText: true), findsOneWidget);
+      expect(habilitado(), isFalse);
+
+      await tester.enterText(campo, '000');
+      await tester.pump();
+      expect(find.textContaining('mayor a'), findsOneWidget);
+      expect(habilitado(), isFalse);
+
+      await tester.enterText(campo, '100000');
+      await tester.pump();
+      await tester.tap(confirmar);
+      await tester.pumpAndSettle();
+
+      expect(falso.depositos, [(numeroCuenta: '000000000000000002', monto: 100000)]);
+      expect(find.text('Dinero ingresado'), findsOneWidget);
+      await drenarToasts(tester);
+    });
+
+    testWidgets('cancelar el modal de ingresar dinero no abona nada', (tester) async {
+      final (_, falso) = await abrir(tester, id: 2);
+      await verCuentas(tester);
+      final boton = find.byKey(const ValueKey('deposito-000000000000000002'));
+      await tester.ensureVisible(boton);
+      await tester.tap(boton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cancelar'));
+      await tester.pumpAndSettle();
+      expect(falso.depositos, isEmpty);
+    });
+
     testWidgets('activar una cuenta bancaria inactiva y los errores se avisan', (tester) async {
       final falso = ClientesFalso(
         admin: true,
@@ -715,6 +790,27 @@ void main() {
       expect(find.textContaining('Revisa la CURP'), findsOneWidget);
       expect(find.text('Filtrar clientes'), findsOneWidget);
       expect(falso.filtrosPedidos, hasLength(pedidos));
+    });
+
+    testWidgets('RFC y CURP marcan error en vivo y no admiten más caracteres del máximo', (tester) async {
+      await abrir(tester);
+
+      await tester.tap(find.text('Filtros'));
+      await tester.pumpAndSettle();
+      final rfc = find.widgetWithText(TextFormField, 'RFC');
+      final curp = find.widgetWithText(TextFormField, 'CURP');
+      await tester.enterText(rfc, 'xaxx0101');
+      await tester.enterText(curp, 'xeru9001');
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Revisa el RFC'), findsOneWidget);
+      expect(find.textContaining('Revisa la CURP'), findsOneWidget);
+
+      await tester.enterText(rfc, 'XAXX010101ABC99');
+      await tester.enterText(curp, 'XERU900101HDFRZN0999');
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextFormField>(rfc).controller!.text, 'XAXX010101ABC');
+      expect(tester.widget<TextFormField>(curp).controller!.text, 'XERU900101HDFRZN09');
+      expect(find.textContaining('Revisa'), findsNothing);
     });
 
     testWidgets('RFC y CURP válidos se envían en mayúsculas', (tester) async {

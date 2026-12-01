@@ -28,7 +28,7 @@ class LimiteAutenticacionServiceTest {
     private static final Resultado EXCEDIDO = new Resultado(true, 120);
 
     private final LimitadorVentanaFija limitador = mock(LimitadorVentanaFija.class);
-    private final LimiteAutenticacionService servicio = new LimiteAutenticacionService(limitador, 5, 5, 7, 30);
+    private final LimiteAutenticacionService servicio = new LimiteAutenticacionService(limitador, 5, 5, 7, 30, 15);
 
     @BeforeEach
     void sinExceso() {
@@ -116,6 +116,15 @@ class LimiteAutenticacionServiceTest {
 
         when(limitador.registrar(anyString(), anyInt(), any())).thenReturn(EXCEDIDO);
         assertThrows(NegocioException.class, () -> servicio.verificarRegistro("1.2.3.4"));
+    }
+
+    @Test
+    void losCodigosDeCorreoSeLimitanPorIp() {
+        assertDoesNotThrow(() -> servicio.verificarCodigoCorreo("1.2.3.4"));
+        verify(limitador).registrar("limite:codigo-correo:ip:1.2.3.4", 15, Duration.ofHours(1));
+
+        when(limitador.registrar(anyString(), anyInt(), any())).thenReturn(EXCEDIDO);
+        assertThrows(NegocioException.class, () -> servicio.verificarCodigoCorreo("1.2.3.4"));
     }
 
     @Test

@@ -24,7 +24,7 @@ public final class ClienteMapper {
             cliente.getCurp(), cliente.getRfc(), cliente.getSexo(), cliente.getNacionalidad(),
             cliente.getEstadoCivil(), cliente.getCorreoElectronico(), cliente.getTelefonoMovil(),
             cliente.getTelefonoAlternativo(), cliente.getOcupacion(), cliente.getEmpresa(),
-            cliente.getIngresoMensual(), cliente.getRol(), cliente.isActivo(), cliente.getFechaCreacion(),
+            cliente.getRangoIngreso(), cliente.getRol(), cliente.isActivo(), cliente.getFechaCreacion(),
             cliente.getFechaActualizacion(), domicilio(domicilio),
             cuentasCliente.stream().map(ClienteMapper::cuenta).toList(), usuario(usuario)
         );

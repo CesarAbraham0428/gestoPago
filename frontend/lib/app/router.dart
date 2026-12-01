@@ -45,6 +45,7 @@ GoRouter crearRouter(Dependencias deps, ConstructorShell shell) {
         builder: (context, state) => RegistroPage(
           registro: deps.registro,
           catalogos: deps.catalogos,
+          codigosPostales: deps.codigosPostales,
           alVolver: () => context.go('/login'),
         ),
       ),
@@ -92,6 +93,7 @@ GoRouter crearRouter(Dependencias deps, ConstructorShell shell) {
             builder: (context, state) => PerfilPage(
               controller: deps.perfil,
               catalogos: deps.catalogos,
+              codigosPostales: deps.codigosPostales,
               alCambiarPassword: () => deps.sesion.cerrarSesion(
                 aviso: 'Contraseña actualizada. Inicia sesión con la nueva.',
               ),

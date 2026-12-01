@@ -164,7 +164,7 @@ public class PagoRegistroService {
 
     public PagoServicioResponse comprobante(Pago pago, GestoPagoPagosResponse respuesta,
             BigDecimal saldoDisponible) {
-        return new PagoServicioResponse(EstadoPago.APROBADO.name(), respuesta.getIdTx(),
+        return new PagoServicioResponse(EstadoPago.APROBADO.name(), pago.getUpc(), respuesta.getIdTx(),
                 respuesta.getNumAutorizacion(), pago.getMonto(), pago.getComisionCliente(), pago.getReferencia(),
                 saldoDisponible,
                 respuesta.getFecha(), respuesta.getPin(), respuesta.getLegend());

@@ -13,7 +13,7 @@ import '../../domain/ports/pagos_repository.dart';
 ///   {"numeroCuenta":"18 dígitos","idProducto":int,"idServicio":int,
 ///    "monto":number(2 dec),"telefono":"10 dígitos"?,"referencia":"alfanum"?,
 ///    "codigoOtp":"6 dígitos"}
-///   200 -> datos: {estado,idTx,numAutorizacion,monto,comision,referencia,
+///   200 -> datos: {estado,upc,idTx,numAutorizacion,monto,comision,referencia,
 ///                  saldoDisponible,fecha,pin?,legend?}
 ///   400 validación · 403 código OTP/propiedad · 404 producto · 409 duplicado/cuenta
 ///   422 saldo o rechazo · 423 pagos bloqueados · 429 límite · 502 sin cargo
@@ -55,6 +55,7 @@ class ApiPagosRepository implements PagosRepository {
       monto: _numero(d['monto']) ?? solicitud.monto,
       comision: _numero(d['comision']) ?? 0,
       registradoEn: DateTime.now(),
+      upc: d['upc'] as String?,
       idTx: (d['idTx'] as num?)?.toInt(),
       numAutorizacion: d['numAutorizacion'] as String?,
       referencia: d['referencia'] as String?,
@@ -132,6 +133,7 @@ class ApiPagosRepository implements PagosRepository {
       telefono: j['telefono'] as String?,
       idTx: (j['idTx'] as num?)?.toInt(),
       numAutorizacion: j['numAutorizacion'] as String?,
+      leyenda: j['leyenda'] as String?,
       estado: (j['estado'] as String?) ?? 'APROBADO',
     );
   }

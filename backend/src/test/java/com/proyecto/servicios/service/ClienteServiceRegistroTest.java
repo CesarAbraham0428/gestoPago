@@ -14,6 +14,7 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.proyecto.servicios.entity.sf.Cliente;
+import com.proyecto.servicios.entity.sf.RangoIngreso;
 import com.proyecto.servicios.entity.sf.Cuenta;
 import com.proyecto.servicios.entity.sf.Domicilio;
 import com.proyecto.servicios.entity.sf.EstadoCivil;
@@ -99,7 +100,7 @@ class ClienteServiceRegistroTest {
     private static ClienteRequest solicitud(LocalDate nacimiento, String password) {
         return new ClienteRequest(" Ana ", " María ", " Pérez ", " Ruiz ", nacimiento, " pera900101mdfrzn01 ",
                 " pera900101ab1 ", Sexo.Femenino, " Mexicana ", EstadoCivil.Soltero, " Ana@Example.COM ",
-                "5512345678", "5587654321", " Ingeniería ", " Empresa ", new BigDecimal("12000.50"),
+                "5512345678", "5587654321", " Ingeniería ", " Empresa ", RangoIngreso.De_10mil_a_20mil,
                 domicilioRequest(), password);
     }
 
@@ -152,7 +153,7 @@ class ClienteServiceRegistroTest {
         verify(clientes).saveAndFlush(cliente.capture());
         assertNull(cliente.getValue().getOcupacion());
         assertNull(cliente.getValue().getEmpresa());
-        assertNull(cliente.getValue().getIngresoMensual());
+        assertNull(cliente.getValue().getRangoIngreso());
         verify(domicilios, never()).save(any());
         verify(cuentas).save(any(Cuenta.class));
         verify(usuarios).save(any(Usuario.class));
@@ -181,16 +182,16 @@ class ClienteServiceRegistroTest {
         ClienteRequest otraNacionalidad = new ClienteRequest(base.primerNombre(), base.segundoNombre(),
                 base.apellidoPaterno(), base.apellidoMaterno(), base.fechaNacimiento(), base.curp(), base.rfc(),
                 base.sexo(), "Mexicano", base.estadoCivil(), base.correoElectronico(), base.telefonoMovil(),
-                base.telefonoAlternativo(), base.ocupacion(), base.empresa(), base.ingresoMensual(), d, PASSWORD);
+                base.telefonoAlternativo(), base.ocupacion(), base.empresa(), base.rangoIngreso(), d, PASSWORD);
         ClienteRequest otraOcupacion = new ClienteRequest(base.primerNombre(), base.segundoNombre(),
                 base.apellidoPaterno(), base.apellidoMaterno(), base.fechaNacimiento(), base.curp(), base.rfc(),
                 base.sexo(), base.nacionalidad(), base.estadoCivil(), base.correoElectronico(), base.telefonoMovil(),
-                base.telefonoAlternativo(), "Astronauta", base.empresa(), base.ingresoMensual(), d, PASSWORD);
+                base.telefonoAlternativo(), "Astronauta", base.empresa(), base.rangoIngreso(), d, PASSWORD);
         ClienteRequest otroPais = new ClienteRequest(base.primerNombre(), base.segundoNombre(),
                 base.apellidoPaterno(), base.apellidoMaterno(), base.fechaNacimiento(), base.curp(), base.rfc(),
                 base.sexo(), base.nacionalidad(), base.estadoCivil(), base.correoElectronico(),
                 base.telefonoMovil(), base.telefonoAlternativo(), base.ocupacion(), base.empresa(),
-                base.ingresoMensual(), new DomicilioRequest(d.calle(), d.numeroExterior(), d.numeroInterior(),
+                base.rangoIngreso(), new DomicilioRequest(d.calle(), d.numeroExterior(), d.numeroInterior(),
                         d.colonia(), d.municipio(), d.estado(), d.codigoPostal(), "Mexico"), PASSWORD);
 
         assertEquals("Elige una nacionalidad de la lista",
@@ -368,7 +369,7 @@ class ClienteServiceRegistroTest {
         cliente.setTelefonoMovil("5512345678");
         cliente.setOcupacion("Ingeniería");
         cliente.setEmpresa("Empresa");
-        cliente.setIngresoMensual(new BigDecimal("12000"));
+        cliente.setRangoIngreso(RangoIngreso.De_10mil_a_20mil);
         cliente.setActivo(activo);
         return cliente;
     }
@@ -410,10 +411,10 @@ class ClienteServiceRegistroTest {
         when(clientes.findByRfcIgnoreCase("PERA900101AB1")).thenReturn(Optional.of(cliente));
         when(clientes.bloquearPorId(7)).thenReturn(Optional.of(cliente));
         when(domicilios.findByClienteId(7)).thenReturn(Optional.of(domicilio(cliente)));
-        when(clientes.existsByTelefonoMovilAndIdNot("5500000000", 7)).thenReturn(true);
+        when(clientes.existsByTelefonoMovilAndIdNot("5543217689", 7)).thenReturn(true);
 
         assertEquals("El teléfono móvil ya está registrado", assertThrows(DatosDuplicadosException.class,
-                () -> servicio().actualizarParcial(parche("{\"telefonoMovil\":\"5500000000\"}"), 9)).getMessage());
+                () -> servicio().actualizarParcial(parche("{\"telefonoMovil\":\"5543217689\"}"), 9)).getMessage());
     }
 
     @Test
@@ -422,11 +423,11 @@ class ClienteServiceRegistroTest {
         when(clientes.findByRfcIgnoreCase("PERA900101AB1")).thenReturn(Optional.of(cliente));
         when(clientes.bloquearPorId(7)).thenReturn(Optional.of(cliente));
         when(domicilios.findByClienteId(7)).thenReturn(Optional.of(domicilio(cliente)));
-        when(clientes.existsByTelefonoMovilAndIdNot("5500000000", 7)).thenReturn(true);
+        when(clientes.existsByTelefonoMovilAndIdNot("5543217689", 7)).thenReturn(true);
 
         assertEquals("El teléfono alternativo ya es el móvil de otra cuenta", assertThrows(
                 DatosDuplicadosException.class,
-                () -> servicio().actualizarParcial(parche("{\"telefonoAlternativo\":\"5500000000\"}"), 9))
+                () -> servicio().actualizarParcial(parche("{\"telefonoAlternativo\":\"5543217689\"}"), 9))
                 .getMessage());
         assertThrows(ValidacionException.class, () -> servicio().actualizarParcial(
                 parche("{\"telefonoAlternativo\":\"" + cliente.getTelefonoMovil() + "\"}"), 9));
@@ -436,22 +437,22 @@ class ClienteServiceRegistroTest {
     void registrarRechazaUnAlternativoIgualAlMovilPropioOAjeno() {
         ClienteRequest base = solicitud(LocalDate.of(1990, 1, 1), PASSWORD);
         ClienteRequest igualAlPropio = conAlternativo(base, base.telefonoMovil());
-        ClienteRequest deOtro = conAlternativo(base, "5500000000");
-        when(clientes.existsByTelefonoMovil("5500000000")).thenReturn(true);
+        ClienteRequest deOtro = conAlternativo(base, "5543217689");
+        when(clientes.existsByTelefonoMovil("5543217689")).thenReturn(true);
 
         assertEquals("El teléfono alternativo debe ser distinto al móvil", assertThrows(
                 ValidacionException.class, () -> servicio().registrar(igualAlPropio)).getMessage());
         assertEquals("El teléfono alternativo ya es el móvil de otra cuenta", mensajeDeRegistro(deOtro));
         verify(clientes, never()).saveAndFlush(any());
         assertEquals(List.of(DatosDuplicadosException.TELEFONO_ALTERNATIVO), servicio().datosDuplicados(
-                new ClienteDisponibilidadRequest(null, null, null, "5500000000", null)));
+                new ClienteDisponibilidadRequest(null, null, null, "5543217689", null)));
     }
 
     private static ClienteRequest conAlternativo(ClienteRequest base, String alternativo) {
         return new ClienteRequest(base.primerNombre(), base.segundoNombre(), base.apellidoPaterno(),
                 base.apellidoMaterno(), base.fechaNacimiento(), base.curp(), base.rfc(), base.sexo(),
                 base.nacionalidad(), base.estadoCivil(), base.correoElectronico(), base.telefonoMovil(),
-                alternativo, base.ocupacion(), base.empresa(), base.ingresoMensual(), base.domicilio(),
+                alternativo, base.ocupacion(), base.empresa(), base.rangoIngreso(), base.domicilio(),
                 base.password());
     }
 

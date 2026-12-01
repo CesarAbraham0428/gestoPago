@@ -320,6 +320,7 @@ void main() {
         'monto': 50,
         'comision': 2.5,
         'idTx': 99,
+        'upc': 'UPC123456789012',
         'numAutorizacion': 'AUT',
         'referencia': 'REF',
         'saldoDisponible': 120.5,
@@ -334,6 +335,7 @@ void main() {
       expect(c.comision, 2.5);
       expect(c.idTx, 99);
       expect(c.numAutorizacion, 'AUT');
+      expect(c.upc, 'UPC123456789012');
       expect(c.saldoDisponible, 120.5);
       expect(c.codigoCanje, 'CODIGO');
       expect(c.leyenda, 'Gracias');
@@ -404,6 +406,7 @@ void main() {
             'telefono': 'T',
             'idTx': 3,
             'numAutorizacion': 'A',
+            'leyenda': 'Ley',
             'estado': 'RECHAZADO',
           },
           {'upc': 'U2', 'fecha': '2026-02-04T10:00:00', 'monto': 5},
@@ -421,6 +424,7 @@ void main() {
       expect(p.elementos.last.total, 5);
       expect(p.elementos.last.comision, 0);
       expect(p.elementos.first.estado, 'RECHAZADO');
+      expect(p.elementos.first.leyenda, 'Ley');
       expect(p.elementos.last.estado, 'APROBADO'); // sin dato se asume aprobado
       expect(p.pagina, 1);
       expect(p.totalPaginas, 4);

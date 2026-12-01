@@ -10,6 +10,7 @@ import 'package:frontend/core/ui/fondo_acceso.dart';
 import 'package:frontend/core/ui/ilustracion.dart';
 import 'package:frontend/core/ui/tarjeta_debito.dart';
 import 'package:frontend/core/ui/widgets_estado.dart';
+import 'package:frontend/pagos/domain/entities/compra_historial.dart';
 import 'package:frontend/pagos/domain/entities/comprobante.dart';
 import 'package:frontend/pagos/domain/entities/solicitud_compra.dart';
 import 'package:frontend/pagos/infraestructure/ui/recibo.dart';
@@ -302,6 +303,42 @@ void main() {
       await tester.pump();
       expect(copiados, ['UPC123456789012']);
       expect(find.text('Referencia copiada'), findsOneWidget);
+    });
+
+    testWidgets('historial: referencia (UPC), autorización y leyenda del producto', (tester) async {
+      final datos = DatosRecibo.deHistorial(
+        CompraHistorial(
+          upc: 'UPC123456789012',
+          monto: 50,
+          comision: 0,
+          total: 50,
+          fecha: DateTime(2026, 3, 5),
+          numAutorizacion: 'AUT9',
+          leyenda: 'Vigencia 30 días',
+        ),
+      );
+      await montar(tester, SingleChildScrollView(child: Recibo(datos: datos)));
+      expect(find.text('Referencia (UPC)'), findsOneWidget);
+      expect(find.text('AUT9'), findsOneWidget);
+      expect(find.text('Leyenda'), findsOneWidget);
+      expect(find.text('Vigencia 30 días'), findsOneWidget);
+    });
+
+    testWidgets('pago rechazado: la autorización se muestra vacía', (tester) async {
+      final datos = DatosRecibo.deHistorial(
+        CompraHistorial(
+          upc: 'UPC123456789012',
+          monto: 50,
+          comision: 0,
+          total: 50,
+          fecha: DateTime(2026, 3, 5),
+          estado: 'RECHAZADO',
+        ),
+      );
+      await montar(tester, SingleChildScrollView(child: Recibo(datos: datos)));
+      expect(find.text('N° autorización'), findsOneWidget);
+      expect(find.text('—'), findsOneWidget);
+      expect(find.text('Leyenda'), findsNothing);
     });
 
     test('historial: etiquetas del destino', () {

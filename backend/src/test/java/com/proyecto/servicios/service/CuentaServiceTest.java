@@ -161,6 +161,38 @@ class CuentaServiceTest {
         verifyNoInteractions(cuentas);
     }
 
+    @Test
+    void administradorDepositaSumandoAlSaldoBloqueado() {
+        usuario.getCliente().setRol(Rol.Administrador);
+        Cuenta cuenta = cuenta(usuario.getCliente());
+        cuenta.setSaldo(new BigDecimal("50.00"));
+        when(cuentas.bloquearPorNumero(NUMERO)).thenReturn(Optional.of(cuenta));
+
+        var resultado = service.depositar(NUMERO, new BigDecimal("100000"), 7);
+
+        assertEquals(new BigDecimal("100050.00"), resultado.saldo());
+        verify(em).flush();
+        verify(em).refresh(cuenta);
+    }
+
+    @Test
+    void clienteNoAdministradorNoPuedeDepositar() {
+        var exception = assertThrows(NegocioException.class,
+                () -> service.depositar(NUMERO, BigDecimal.TEN, 7));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatus());
+        verifyNoInteractions(cuentas, em);
+    }
+
+    @Test
+    void depositoEnCuentaInexistenteDevuelveNoEncontrada() {
+        usuario.getCliente().setRol(Rol.Administrador);
+        when(cuentas.bloquearPorNumero(NUMERO)).thenReturn(Optional.empty());
+
+        assertThrows(CuentaNoEncontradaException.class, () -> service.depositar(NUMERO, BigDecimal.TEN, 7));
+        verify(em, never()).flush();
+    }
+
     private Cuenta cuenta(Cliente propietario) {
         Cuenta cuenta = new Cuenta();
         cuenta.setId(4);

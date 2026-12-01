@@ -288,7 +288,7 @@ public class ClienteServiceImpl implements ClienteService {
                 c.getPrimerNombre(), c.getSegundoNombre(), c.getApellidoPaterno(), c.getApellidoMaterno(),
                 c.getFechaNacimiento(), c.getSexo(), c.getNacionalidad(), c.getEstadoCivil(),
                 c.getCorreoElectronico(), c.getTelefonoMovil(), c.getTelefonoAlternativo(),
-                c.getOcupacion(), c.getEmpresa(), c.getIngresoMensual(),
+                c.getOcupacion(), c.getEmpresa(), c.getRangoIngreso(),
                 d == null ? null
                         : new DomicilioRequest(d.getCalle(), d.getNumeroExterior(), d.getNumeroInterior(),
                                 d.getColonia(), d.getMunicipio(), d.getEstado(), d.getCodigoPostal(), d.getPais()));
@@ -352,7 +352,7 @@ public class ClienteServiceImpl implements ClienteService {
         c.setOcupacion(ocupacion == null ? null
                 : delCatalogo(ocupacion, c.getOcupacion(), catalogos::existeOcupacion, "una ocupación"));
         c.setEmpresa(Texto.opcional(r.empresa()));
-        c.setIngresoMensual(r.ingresoMensual());
+        c.setRangoIngreso(r.rangoIngreso());
     }
 
     private Domicilio nuevoDomicilio(Cliente cliente, DomicilioRequest r) {

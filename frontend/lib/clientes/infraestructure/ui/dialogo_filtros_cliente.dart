@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import '../../../authentication/domain/validadores_registro.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/ui/aviso_tecleo.dart';
 import '../../../core/ui/ilustracion.dart';
+import '../../../core/validation/texto_seguro.dart';
 import '../../domain/entities/filtros_cliente.dart';
 
 /// Pide los filtros que aplica el servidor. Devuelve los nuevos filtros (vacíos si
@@ -48,6 +50,33 @@ class _DialogoFiltrosState extends State<_DialogoFiltros> {
   /// Un campo vacío no filtra; uno con texto debe cumplir la regla del servidor.
   String? Function(String?) _opcional(String? Function(String?) regla) =>
       (v) => (v?.trim().isEmpty ?? true) ? null : regla(v);
+
+  /// RFC o CURP: igual que en el registro, solo letras y números sin espacios,
+  /// en mayúsculas, con tope de [max] caracteres y error en vivo si no es válido.
+  Widget _campoClave({
+    required TextEditingController controlador,
+    required String etiqueta,
+    required IconData icono,
+    required String? Function(String?) validador,
+    required int max,
+  }) => AvisoTecleo(
+    builder: (avisar) => TextFormField(
+      controller: controlador,
+      textCapitalization: TextCapitalization.characters,
+      inputFormatters: [
+        TextoSeguro.formato(max: max, alRechazar: avisar),
+        TextInputFormatter.withFunction(
+          (_, n) => n.copyWith(text: n.text.toUpperCase()),
+        ),
+      ],
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      decoration: InputDecoration(
+        labelText: etiqueta,
+        prefixIcon: Icon(icono),
+      ),
+      validator: _opcional(validador),
+    ),
+  );
 
   String? _texto(TextEditingController c) {
     final t = c.text.trim();
@@ -160,24 +189,20 @@ class _DialogoFiltrosState extends State<_DialogoFiltros> {
                   icono: Icons.badge_outlined,
                   texto: 'Identidad',
                 ),
-                TextFormField(
-                  controller: _rfc,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(
-                    labelText: 'RFC',
-                    prefixIcon: Icon(Icons.receipt_long_outlined),
-                  ),
-                  validator: _opcional(ValidadoresRegistro.rfc),
+                _campoClave(
+                  controlador: _rfc,
+                  etiqueta: 'RFC',
+                  icono: Icons.receipt_long_outlined,
+                  validador: ValidadoresRegistro.rfc,
+                  max: 13,
                 ),
                 const SizedBox(height: 12),
-                TextFormField(
-                  controller: _curp,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(
-                    labelText: 'CURP',
-                    prefixIcon: Icon(Icons.fingerprint),
-                  ),
-                  validator: _opcional(ValidadoresRegistro.curp),
+                _campoClave(
+                  controlador: _curp,
+                  etiqueta: 'CURP',
+                  icono: Icons.fingerprint,
+                  validador: ValidadoresRegistro.curp,
+                  max: 18,
                 ),
                 const SizedBox(height: 20),
                 const _TituloGrupo(

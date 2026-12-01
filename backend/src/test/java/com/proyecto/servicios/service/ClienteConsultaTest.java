@@ -2,6 +2,7 @@ package com.proyecto.servicios.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.proyecto.servicios.entity.sf.Cliente;
+import com.proyecto.servicios.entity.sf.RangoIngreso;
 import com.proyecto.servicios.entity.sf.Cuenta;
 import com.proyecto.servicios.entity.sf.Domicilio;
 import com.proyecto.servicios.entity.sf.Usuario;
@@ -92,7 +93,7 @@ class ClienteConsultaTest {
                 () -> assertEquals("5587654321", cliente.telefonoAlternativo()),
                 () -> assertEquals("Ingeniería", cliente.ocupacion()),
                 () -> assertEquals("Empresa", cliente.empresa()),
-                () -> assertEquals(new BigDecimal("12000.50"), cliente.ingresoMensual()),
+                () -> assertEquals(RangoIngreso.De_10mil_a_20mil, cliente.rangoIngreso()),
                 () -> assertEquals("Cliente", cliente.rol().name()),
                 () -> assertTrue(cliente.activo()),
                 () -> assertEquals(CREACION, cliente.fechaCreacion()),
@@ -128,7 +129,7 @@ class ClienteConsultaTest {
                  "apellidoMaterno":"Ruiz","fechaNacimiento":"1990-01-01","curp":"PERA900101MDFRZN01",
                  "rfc":"PERA900101AB1","sexo":"Femenino","nacionalidad":"Mexicana","estadoCivil":"Soltero",
                  "telefonoMovil":"5512345678","telefonoAlternativo":"5587654321","ocupacion":"Ingeniería",
-                 "empresa":"Empresa","ingresoMensual":12000.50}
+                 "empresa":"Empresa","rangoIngreso":"$10,000 a $19,999"}
                 """, Cliente.class);
         cliente.setId(id);
         cliente.setCorreoElectronico(correo);

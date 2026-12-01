@@ -59,12 +59,14 @@ class ApiClient {
     Object? body,
     Duration timeout = const Duration(seconds: 20),
     bool authenticated = true,
+    Map<String, String>? headers,
   }) => _send(
     'POST',
     path,
     body: body,
     timeout: timeout,
     authenticated: authenticated,
+    extraHeaders: headers,
   );
 
   /// [cerrarSesionEn401] en falso evita cerrar la sesión cuando el 401 es un dato
@@ -92,11 +94,13 @@ class ApiClient {
     required Duration timeout,
     bool authenticated = true,
     bool cerrarSesionEn401 = true,
+    Map<String, String>? extraHeaders,
   }) async {
     final uri = Uri.parse('$baseUrl$path').replace(queryParameters: query);
     final headers = <String, String>{
       'Accept': 'application/json',
       if (body != null) 'Content-Type': 'application/json',
+      ...?extraHeaders,
     };
     final token = authenticated ? tokenReader?.call() : null;
     if (token != null) headers['Authorization'] = 'Bearer $token';

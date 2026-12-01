@@ -138,7 +138,7 @@ class ClientesPostgresTest {
     }
     @Test void registroSinOcupacionNiDomicilioSeCompletaDespuesPorPatch() throws Exception {
         ObjectNode body = registro("1");
-        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("empresa"); body.remove("ingresoMensual"); body.remove("domicilio");
+        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("rangoIngreso"); body.remove("domicilio");
         JsonNode c = crear(body); String token = bearer("1"); int id = c.get("id").asInt();
         assertAll(
             () -> assertTrue(c.get("domicilio").isNull()),
@@ -152,7 +152,7 @@ class ClientesPostgresTest {
             .contentType("application/json").content(identificacion(c).toString()))
             .andExpect(status().isOk()).andExpect(jsonPath("datos.datos[0].domicilio").doesNotExist());
         JsonNode cambios = mapper.readTree("""
-                {"ocupacion":"Contabilidad","empresa":"Acme","ingresoMensual":9000,
+                {"ocupacion":"Contabilidad","empresa":"Acme","rangoIngreso":"$5,000 a $9,999",
                  "domicilio":{"calle":"Reforma","numeroExterior":"10","colonia":"Centro","municipio":"Cuauhtemoc",
                  "estado":"CDMX","codigoPostal":"06000","pais":"México"}}
                 """);
@@ -225,7 +225,7 @@ class ClientesPostgresTest {
             .andExpect(jsonPath("datos.datos[0].correoElectronico").value("ana1@example.com"))
             .andExpect(jsonPath("datos.datos[0].telefonoMovil").value("5512345671"))
             .andExpect(jsonPath("datos.datos[0].fechaNacimiento").value("1990-01-01"))
-            .andExpect(jsonPath("datos.datos[0].ingresoMensual").value(12000.50))
+            .andExpect(jsonPath("datos.datos[0].rangoIngreso").value("$10,000 a $19,999"))
             .andExpect(jsonPath("datos.datos[0].empresa").value("Empresa"))
             .andExpect(jsonPath("datos.datos[0].fechaCreacion").isNotEmpty())
             .andExpect(jsonPath("datos.datos[0].fechaActualizacion").isNotEmpty())
@@ -666,7 +666,7 @@ class ClientesPostgresTest {
              "fechaNacimiento":"1990-01-01","curp":"PERA900101MDFRZN01","rfc":"PERA900101AB1",
              "sexo":"Femenino","nacionalidad":"Argentina","estadoCivil":"Union libre",
              "correoElectronico":"ana1@example.com","telefonoMovil":"5512345678",
-             "ocupacion":"Ingeniería","empresa":"Empresa","ingresoMensual":12000.50,
+             "ocupacion":"Ingeniería","empresa":"Empresa","rangoIngreso":"$10,000 a $19,999",
              "domicilio":{"calle":"Reforma","numeroExterior":"10","colonia":"Centro",
              "municipio":"Cuauhtemoc","estado":"Ciudad de Mexico","codigoPostal":"06000","pais":"México"},
              "password":"Segura123!"}

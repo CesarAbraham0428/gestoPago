@@ -40,7 +40,7 @@ Map<String, dynamic> _clienteJson({int id = 7}) => {
   'telefonoAlternativo': null,
   'ocupacion': 'Ingeniera',
   'empresa': 'Acme',
-  'ingresoMensual': 25000.0,
+  'rangoIngreso': r'$20,000 a $39,999',
   'domicilio': {
     'calle': 'Reforma',
     'numeroExterior': '10',
@@ -182,10 +182,6 @@ void main() {
         () => perfilDesdeJson({..._clienteJson(), 'domicilio': 'x'}),
         throwsA(isA<AppException>()),
       );
-      expect(
-        () => perfilDesdeJson({..._clienteJson(), 'ingresoMensual': 'x'}),
-        throwsA(isA<AppException>()),
-      );
     });
 
     test('perfilDesdeJson acepta un cliente sin empleo ni domicilio', () {
@@ -193,12 +189,12 @@ void main() {
         ..._clienteJson(),
         'ocupacion': null,
         'empresa': null,
-        'ingresoMensual': null,
+        'rangoIngreso': null,
         'domicilio': null,
       });
       expect(p.ocupacion, isNull);
       expect(p.empresa, isNull);
-      expect(p.ingresoMensual, isNull);
+      expect(p.rangoIngreso, isNull);
       expect(p.domicilio, isNull);
       expect(p.aMapaEditable()['domicilio'], isNull);
     });
@@ -443,7 +439,7 @@ void main() {
       await tester.tap(find.text('Editar perfil'));
       await tester.pumpAndSettle();
       // Un campo editable sin datos se sombrea; con datos queda con el fondo normal.
-      final empresa = find.widgetWithText(TextFormField, 'Empresa (opcional)');
+      final empresa = find.widgetWithText(TextFormField, 'Empresa');
       Color? relleno() => tester
           .widget<InputDecorator>(
             find.descendant(of: empresa, matching: find.byType(InputDecorator)),
@@ -518,17 +514,14 @@ void main() {
 
         await tester.tap(find.text('Editar perfil'));
         await tester.pumpAndSettle();
-        // Sin capturar nada no se exige el domicilio ni hay nada que guardar.
+        // La empresa es obligatoria: sin ella no se guarda, aunque el domicilio no se exija.
         await tester.tap(find.text('Guardar cambios'));
         await tester.pumpAndSettle();
-        expect(find.text('Este campo es obligatorio.'), findsNothing);
         expect(repo.cambiosRecibidos, isEmpty);
-
-        // Sin cambios la pantalla vuelve a la vista: se entra a editar de nuevo.
-        await drenarToasts(
-          tester,
-        ); // el aviso tapa el botón arriba a la derecha
-        await tester.tap(find.text('Editar perfil'));
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Empresa'),
+          'Acme',
+        );
         await tester.pumpAndSettle();
 
         // Un domicilio a medias sí se rechaza: calle de 2 letras y el resto vacío.
@@ -551,6 +544,11 @@ void main() {
         await escribir('Código postal', '06000');
         await escribir('Municipio o alcaldía', 'Cuauhtémoc');
         await escribir('Estado', 'CDMX');
+        // El país no trae valor inicial: hay que elegirlo.
+        await tester.tap(find.byKey(const ValueKey('perfil-pais')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('México').last);
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('perfil-ocupacion')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Contabilidad').last);
@@ -560,7 +558,7 @@ void main() {
 
         final cambios = repo.cambiosRecibidos.single;
         expect(cambios['ocupacion'], 'Contabilidad');
-        expect(cambios.containsKey('empresa'), isFalse);
+        expect(cambios['empresa'], 'Acme');
         expect((cambios['domicilio']! as Map)['calle'], 'Reforma');
         expect((cambios['domicilio']! as Map)['pais'], 'México');
         await drenarToasts(tester);
@@ -646,7 +644,7 @@ void main() {
       await tester.tap(find.text('Editar perfil'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Empresa (opcional)'),
+        find.widgetWithText(TextFormField, 'Empresa'),
         'Nueva',
       );
       await tester.tap(find.text('Guardar cambios'));
@@ -655,6 +653,123 @@ void main() {
       await tester.tap(find.text('Cancelar'));
       await tester.pumpAndSettle();
       expect(find.text('Editar perfil'), findsOneWidget);
+    });
+
+    testWidgets(
+      'editar: el código postal llena estado y municipio y la colonia se elige',
+      (tester) async {
+        final repo = PerfilFalso();
+        final c = PerfilController(repo);
+        await montar(
+          tester,
+          PerfilPage(
+            controller: c,
+            catalogos: CatalogosFalso(),
+            codigosPostales: CodigoPostalFalso({'06600': centro}),
+          ),
+          tamano: const Size(1000, 2400),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Editar perfil'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Código postal'),
+          '06600',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('perfil-colonia')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Juárez').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Guardar cambios'));
+        await tester.pumpAndSettle();
+
+        final dom = repo.cambiosRecibidos.single['domicilio']! as Map;
+        expect(dom['codigoPostal'], '06600');
+        expect(dom['estado'], 'Ciudad de México');
+        expect(dom['colonia'], 'Juárez'); // el municipio no cambió y no viaja
+        await drenarToasts(tester);
+      },
+    );
+
+    testWidgets(
+      'perfil: un teléfono alternativo rechazado por el servidor se avisa en su campo',
+      (tester) async {
+        final repo = PerfilFalso()
+          ..errorActualizar = const ApiException(
+            409,
+            'El teléfono alternativo ya es el móvil de otra cuenta',
+          );
+        final c = PerfilController(repo);
+        await montar(
+          tester,
+          PerfilPage(controller: c, catalogos: CatalogosFalso()),
+          tamano: const Size(1000, 2400),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Editar perfil'));
+        await tester.pumpAndSettle();
+        final alt = find.widgetWithText(
+          TextFormField,
+          'Teléfono alternativo (opcional)',
+        );
+        await tester.enterText(alt, '5543217689');
+        await tester.pump();
+        expect(find.text('10/10'), findsOneWidget); // contador en vivo
+        await tester.tap(find.text('Guardar cambios'));
+        await tester.pumpAndSettle();
+        const aviso = 'El teléfono alternativo ya es el móvil de otra cuenta';
+        expect(find.text(aviso), findsOneWidget); // junto al campo, una sola vez
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Guardar cambios'),
+              )
+              .onPressed,
+          isNull,
+        );
+        // Al cambiar el número el aviso se quita y se puede guardar de nuevo.
+        await tester.enterText(alt, '5587654321');
+        await tester.pumpAndSettle();
+        expect(find.text(aviso), findsNothing);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Guardar cambios'),
+              )
+              .onPressed,
+          isNotNull,
+        );
+      },
+    );
+
+    testWidgets('perfil: el teléfono alternativo absurdo no se puede guardar', (
+      tester,
+    ) async {
+      final c = PerfilController(PerfilFalso());
+      await montar(
+        tester,
+        PerfilPage(controller: c, catalogos: CatalogosFalso()),
+        tamano: const Size(1000, 2400),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Editar perfil'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Teléfono alternativo (opcional)'),
+        '5555555555',
+      );
+      await tester.pump();
+      expect(find.textContaining('no parece real'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Guardar cambios'),
+            )
+            .onPressed,
+        isNull,
+      );
     });
 
     testWidgets('perfil: error de carga con reintento', (tester) async {
@@ -749,7 +864,7 @@ void main() {
           telefonoMovil: '5512345678',
           ocupacion: 'o',
           empresa: 'e',
-          ingresoMensual: 1,
+          rangoIngreso: rangosIngreso.first,
           domicilio: perfilPrueba().domicilio,
         ),
       );

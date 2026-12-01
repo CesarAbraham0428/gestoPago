@@ -3,6 +3,7 @@ package com.proyecto.servicios.security;
 import static org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher;
 
 import com.proyecto.servicios.service.SesionService;
+import com.proyecto.servicios.service.VerificacionCorreoService;
 import com.proyecto.servicios.utils.LimitadorVentanaFija;
 import jakarta.servlet.DispatcherType;
 import java.util.List;
@@ -33,9 +34,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Slf4j
 public class SecurityConfiguration {
 
-    /** Únicas rutas POST sin sesión: registro, su comprobación de datos repetidos y los dos pasos del login. */
-    private static final List<String> POST_PUBLICOS =
-            List.of("/clientes", "/clientes/disponibilidad", "/auth/login", "/auth/verificar");
+    /** Únicas rutas POST sin sesión: registro, su comprobación de datos y de correo, y los dos pasos del login. */
+    private static final List<String> POST_PUBLICOS = List.of("/clientes", "/clientes/disponibilidad",
+            "/clientes/correo/codigo", "/clientes/correo/verificar", "/auth/login", "/auth/verificar");
 
     /** La API solo sirve JSON: nada del navegador debe poder cargar recursos de ella. Swagger necesita más. */
     private static final String CSP_API = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'";
@@ -92,6 +93,8 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.POST, POST_PUBLICOS.toArray(String[]::new)).permitAll()
                         // Listas del formulario de registro (países, nacionalidades, ocupaciones): datos no sensibles.
                         .requestMatchers(HttpMethod.GET, "/catalogos").permitAll()
+                        // Autocompletado del domicilio por código postal (catálogo SEPOMEX); datos públicos, 5 dígitos validados.
+                        .requestMatchers(HttpMethod.GET, "/codigos-postales/*").permitAll()
                         // Sonda de salud de la plataforma (Render); solo devuelve {"status":"UP"} sin detalles.
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
                         .requestMatchers("/error", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
@@ -117,7 +120,7 @@ public class SecurityConfiguration {
         CorsConfiguration config = new CorsConfiguration();
         config.setAllowedOriginPatterns(origenes);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", VerificacionCorreoService.CABECERA_TOKEN));
         config.setExposedHeaders(List.of("Retry-After"));
         config.setMaxAge(3600L);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

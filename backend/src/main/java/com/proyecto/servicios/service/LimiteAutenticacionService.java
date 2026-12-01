@@ -21,6 +21,7 @@ public class LimiteAutenticacionService {
     private static final Duration VENTANA_LOGIN = Duration.ofMinutes(1);
     private static final Duration VENTANA_REGISTRO = Duration.ofHours(1);
     private static final Duration VENTANA_DISPONIBILIDAD = Duration.ofMinutes(15);
+    private static final Duration VENTANA_CODIGO_CORREO = Duration.ofHours(1);
     private static final String MENSAJE = "Demasiados intentos; espera antes de intentar de nuevo";
 
     private final LimitadorVentanaFija limitador;
@@ -28,17 +29,20 @@ public class LimiteAutenticacionService {
     private final int maximoPorIp;
     private final int maximoRegistrosPorIp;
     private final int maximoDisponibilidadPorIp;
+    private final int maximoCodigosCorreoPorIp;
 
     public LimiteAutenticacionService(LimitadorVentanaFija limitador,
             @Value("${gestopago.app.limites.login-por-correo:5}") int maximoPorCorreo,
             @Value("${gestopago.app.limites.login-por-ip:5}") int maximoPorIp,
             @Value("${gestopago.app.limites.registro-por-ip:10}") int maximoRegistrosPorIp,
-            @Value("${gestopago.app.limites.disponibilidad-por-ip:60}") int maximoDisponibilidadPorIp) {
+            @Value("${gestopago.app.limites.disponibilidad-por-ip:60}") int maximoDisponibilidadPorIp,
+            @Value("${gestopago.app.limites.codigo-correo-por-ip:15}") int maximoCodigosCorreoPorIp) {
         this.limitador = limitador;
         this.maximoPorCorreo = maximoPorCorreo;
         this.maximoPorIp = maximoPorIp;
         this.maximoRegistrosPorIp = maximoRegistrosPorIp;
         this.maximoDisponibilidadPorIp = maximoDisponibilidadPorIp;
+        this.maximoCodigosCorreoPorIp = maximoCodigosCorreoPorIp;
     }
 
     /**
@@ -83,6 +87,12 @@ public class LimiteAutenticacionService {
     public void verificarDisponibilidad(String ip) {
         rechazarSiExcedido(limitador.registrar("limite:disponibilidad:ip:" + ip, maximoDisponibilidadPorIp,
                 VENTANA_DISPONIBILIDAD));
+    }
+
+    /** Frena el uso de la ruta que manda correos (y el acierto de códigos por fuerza bruta) desde una misma IP. */
+    public void verificarCodigoCorreo(String ip) {
+        rechazarSiExcedido(limitador.registrar("limite:codigo-correo:ip:" + ip, maximoCodigosCorreoPorIp,
+                VENTANA_CODIGO_CORREO));
     }
 
     private static void rechazarSiExcedido(Resultado... resultados) {

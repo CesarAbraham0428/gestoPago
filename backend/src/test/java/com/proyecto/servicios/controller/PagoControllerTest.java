@@ -41,7 +41,7 @@ class PagoControllerTest {
 
     @Test
     void pagoAprobadoDevuelveElComprobante() throws Exception {
-        when(service.pagar(any(), eq(7))).thenReturn(new PagoServicioResponse("APROBADO", 291437188L,
+        when(service.pagar(any(), eq(7))).thenReturn(new PagoServicioResponse("APROBADO", "UPC123456789012", 291437188L,
                 "100024988", new BigDecimal("100.00"), BigDecimal.ZERO, null, new BigDecimal("50.00"),
                 "25/Feb/2022 18:15:25", null, null));
 

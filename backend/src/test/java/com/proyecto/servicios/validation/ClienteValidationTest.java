@@ -30,8 +30,8 @@ class ClienteValidationTest {
             {"primerNombre":"Ana","apellidoPaterno":"Pérez","apellidoMaterno":"Ruiz",
              "fechaNacimiento":"1990-01-01","curp":"PERA900101MDFRZN01","rfc":"PERA900101AB1",
              "sexo":"Femenino","nacionalidad":"Argentina","estadoCivil":"Soltero",
-             "correoElectronico":"ana@example.com","telefonoMovil":"0123456789",
-             "ocupacion":"Ingeniería","empresa":"Empresa","ingresoMensual":12000.50,
+             "correoElectronico":"ana@example.com","telefonoMovil":"5512345678",
+             "ocupacion":"Ingeniería","empresa":"Empresa","rangoIngreso":"$10,000 a $19,999",
              "domicilio":{"calle":"Reforma","numeroExterior":"10","colonia":"Centro",
              "municipio":"Cuauhtemoc","estado":"Ciudad de Mexico","codigoPostal":"06000","pais":"México"},
              "password":"Segura123!"}
@@ -42,7 +42,7 @@ class ClienteValidationTest {
         ClienteRequest request = mapper.treeToValue(registro(), ClienteRequest.class);
         assertTrue(validator.validate(request).isEmpty());
         assertEquals("Argentina", request.nacionalidad());
-        assertEquals("0123456789", request.telefonoMovil());
+        assertEquals("5512345678", request.telefonoMovil());
         assertEquals("06000", request.domicilio().codigoPostal());
     }
 
@@ -50,7 +50,9 @@ class ClienteValidationTest {
     @CsvSource({"primerNombre,A1", "primerNombre,' A '", "apellidoPaterno,'  '",
         "apellidoMaterno,Ruiz2", "segundoNombre,'  '", "curp,ABC", "rfc,ABC",
         "correoElectronico,invalido", "telefonoMovil,123456789", "telefonoAlternativo,12345678901",
-        "nacionalidad,' '", "ingresoMensual,0", "ingresoMensual,-1", "ingresoMensual,1.001",
+        "telefonoMovil,0123456789", "telefonoMovil,1234567890", "telefonoMovil,5555555555",
+        "telefonoMovil,5151515151", "telefonoMovil,2345678901", "telefonoAlternativo,9876543210",
+        "nacionalidad,' '",
         "fechaNacimiento,2999-01-01"})
     void rechazaCampoInvalido(String campo, String valor) throws Exception {
         ObjectNode body = registro().put(campo, valor);
@@ -83,16 +85,20 @@ class ClienteValidationTest {
         assertTrue(validator.validate(request).isEmpty());
     }
 
+    @Test void rechazaUnRangoDeIngresoQueNoExiste() throws Exception {
+        ObjectNode body = registro().put("rangoIngreso", "Mucho dinero");
+        assertThrows(JsonProcessingException.class, () -> mapper.treeToValue(body, ClienteRequest.class));
+    }
     @ParameterizedTest
-    @ValueSource(ints={3, 50})
+    @ValueSource(ints={2, 50})
     void aceptaLosLimitesInclusivosDeLongitudDelNombre(int longitud) throws Exception {
         var request = mapper.treeToValue(registro().put("primerNombre", "A".repeat(longitud)), ClienteRequest.class);
         assertTrue(validator.validate(request).isEmpty());
     }
 
     @ParameterizedTest
-    @CsvSource({"primerNombre,Al", "segundoNombre,Jo", "apellidoPaterno,Li", "apellidoMaterno,Li", "password,Segura#Clave2026", "password,Seg#1ab"})
-    void rechazaNombresYApellidosDe2CaracteresYPasswordsFueraDe8A12(String campo, String valor) throws Exception {
+    @CsvSource({"primerNombre,A", "segundoNombre,J", "apellidoPaterno,L", "apellidoMaterno,L", "password,Segura#Clave2026", "password,Seg#1ab"})
+    void rechazaNombresYApellidosDe1CaracterYPasswordsFueraDe8A12(String campo, String valor) throws Exception {
         ObjectNode body = registro().put(campo, valor);
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
             .anyMatch(v -> v.getPropertyPath().toString().equals(campo)));
@@ -100,14 +106,14 @@ class ClienteValidationTest {
 
     @ParameterizedTest
     @CsvSource({"calle,Ab", "colonia,Ab", "municipio,Ab", "estado,Ab"})
-    void textosDeDomicilioPidenDe3a100Caracteres(String campo, String valor) throws Exception {
+    void textosDeDomicilioPidenDe3a80Caracteres(String campo, String valor) throws Exception {
         ObjectNode body = registro();
         ((ObjectNode) body.get("domicilio")).put(campo, valor);
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
             .anyMatch(v -> v.getPropertyPath().toString().equals("domicilio." + campo)));
-        ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(101));
+        ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(81));
         assertFalse(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
-        ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(100));
+        ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(80));
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
     }
 
@@ -122,10 +128,22 @@ class ClienteValidationTest {
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
     }
 
-    @Test void ocupacionEmpresaIngresoYDomicilioSonOpcionales() throws Exception {
+    @Test void ocupacionIngresoYDomicilioSonOpcionales() throws Exception {
         ObjectNode body = registro();
-        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("empresa"); body.remove("ingresoMensual"); body.remove("domicilio");
+        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("rangoIngreso"); body.remove("domicilio");
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void laEmpresaEsObligatoria(String valor) throws Exception {
+        ObjectNode sin = registro();
+        sin.remove("empresa");
+        ObjectNode vacia = registro().put("empresa", valor);
+        for (ObjectNode body : new ObjectNode[] {sin, vacia}) {
+            assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
+                .anyMatch(v -> v.getPropertyPath().toString().equals("empresa")));
+        }
     }
 
     @Test void siSeCapturaElDomicilioDebeVenirCompleto() throws Exception {
