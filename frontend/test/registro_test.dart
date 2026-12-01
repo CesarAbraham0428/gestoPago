@@ -9,6 +9,7 @@ import 'package:frontend/authentication/domain/validadores_registro.dart';
 import 'package:frontend/authentication/infraestructure/adapters/api_registro_gateway.dart';
 import 'package:frontend/authentication/infraestructure/ui/login_page.dart';
 import 'package:frontend/authentication/infraestructure/ui/registro_page.dart';
+import 'package:frontend/core/catalogos/codigo_postal.dart';
 import 'package:frontend/core/error/app_exception.dart';
 import 'package:frontend/core/error/mensajes_usuario.dart';
 import 'package:frontend/core/network/api_client.dart';
@@ -23,6 +24,13 @@ import 'helpers/falsos.dart';
 class _RegistroFalso implements RegistroGateway {
   Object? error;
   final List<Map<String, Object?>> enviados = [];
+  final List<String> tokensUsados = [];
+
+  /// Correos a los que se mandó código y pares (correo, código) que se canjearon.
+  final List<String> codigosEnviados = [];
+  final List<(String, String)> verificados = [];
+  Object? errorAlEnviarCodigo;
+  Object? errorAlVerificar;
 
   /// Nombres de la API que el servidor dirá que ya existen.
   List<String> repetidosEnServidor = [];
@@ -38,9 +46,25 @@ class _RegistroFalso implements RegistroGateway {
   }
 
   @override
-  Future<void> registrar(Map<String, Object?> datos) async {
+  Future<void> enviarCodigoCorreo(String correo) async {
+    // ignore: only_throw_errors
+    if (errorAlEnviarCodigo != null) throw errorAlEnviarCodigo!;
+    codigosEnviados.add(correo);
+  }
+
+  @override
+  Future<String> verificarCodigoCorreo(String correo, String codigo) async {
+    // ignore: only_throw_errors
+    if (errorAlVerificar != null) throw errorAlVerificar!;
+    verificados.add((correo, codigo));
+    return 'token-$codigo';
+  }
+
+  @override
+  Future<void> registrar(Map<String, Object?> datos, String tokenCorreo) async {
     // ignore: only_throw_errors
     if (error != null) throw error!;
+    tokensUsados.add(tokenCorreo);
     enviados.add(datos);
   }
 }
@@ -49,15 +73,11 @@ void main() {
   setUpAll(() => initializeDateFormatting('es_MX'));
 
   group('ValidadoresRegistro', () {
-    test('nombre de pila: mínimo 3 letras; apellidos: mínimo 2', () {
-      expect(ValidadoresRegistro.nombre('Al', min: 3), isNotNull);
-      expect(ValidadoresRegistro.nombre('Ana', min: 3), isNull);
-      expect(
-        ValidadoresRegistro.nombre('Jo', opcional: true, min: 3),
-        isNotNull,
-      );
-      expect(ValidadoresRegistro.nombre('', opcional: true, min: 3), isNull);
-      expect(ValidadoresRegistro.nombre('Li'), isNotNull);
+    test('nombres y apellidos: mínimo 2 letras', () {
+      expect(ValidadoresRegistro.nombre('A'), isNotNull);
+      expect(ValidadoresRegistro.nombre('Al'), isNull);
+      expect(ValidadoresRegistro.nombre('J', opcional: true), isNotNull);
+      expect(ValidadoresRegistro.nombre('', opcional: true), isNull);
     });
 
     test('requerido con mínimo y máximo (calle y colonia: 3 a 100)', () {
@@ -118,7 +138,7 @@ void main() {
       expect(ValidadoresRegistro.empresa('Acme 2'), isNotNull);
       expect(ValidadoresRegistro.empresa('Acme SA'), isNull);
 
-      // Donde no van letras: teléfonos, código postal e ingreso.
+      // Donde no van letras: teléfonos y código postal.
       String monto(String t) => TextoSeguro.monto(alRechazar: (a) => aviso = a)
           .formatEditUpdate(TextEditingValue.empty, TextEditingValue(text: t))
           .text;
@@ -158,11 +178,6 @@ void main() {
       },
     );
 
-    test('ingreso opcional acepta vacío pero no un monto inválido', () {
-      expect(ValidadoresRegistro.ingreso('', opcional: true), isNull);
-      expect(ValidadoresRegistro.ingreso('0', opcional: true), isNotNull);
-    });
-
     test('nombre: letras, 2 a 50, opcional vacío', () {
       expect(ValidadoresRegistro.nombre('MaríaJosé'), isNull);
       expect(
@@ -185,7 +200,7 @@ void main() {
       expect(ValidadoresRegistro.rfc(''), isNotNull);
     });
 
-    test('teléfono, código postal e ingreso', () {
+    test('teléfono y código postal', () {
       expect(ValidadoresRegistro.telefono('5512345678'), isNull);
       expect(ValidadoresRegistro.telefono('551234'), isNotNull);
       expect(ValidadoresRegistro.telefono('', opcional: true), isNull);
@@ -205,18 +220,6 @@ void main() {
       );
       expect(ValidadoresRegistro.codigoPostal('06600'), isNull);
       expect(ValidadoresRegistro.codigoPostal('066'), isNotNull);
-      expect(ValidadoresRegistro.ingreso('15000.50'), isNull);
-      expect(ValidadoresRegistro.ingreso('0'), isNotNull);
-      expect(ValidadoresRegistro.ingreso('abc'), isNotNull);
-      expect(ValidadoresRegistro.ingreso('15000', entero: true), isNull);
-      expect(
-        ValidadoresRegistro.ingreso('15000.50', entero: true),
-        'Escribe solo números enteros, sin punto decimal.',
-      );
-      expect(
-        ValidadoresRegistro.ingreso('0', entero: true),
-        'Escribe un monto mayor a 0.',
-      );
       expect(ValidadoresRegistro.requerido('  '), isNotNull);
       expect(ValidadoresRegistro.requerido('x' * 11, max: 10), isNotNull);
     });
@@ -357,18 +360,64 @@ void main() {
     test('envía POST /clientes sin token', () async {
       http.Request? vista;
       await ApiRegistroGateway(api(201, alVer: (r) => vista = r))
-          .registrar({'primerNombre': 'Ana'});
+          .registrar({'primerNombre': 'Ana'}, 'tok');
       expect(vista!.method, 'POST');
       expect(vista!.url.path, '/clientes');
       expect(vista!.headers.containsKey('Authorization'), isFalse);
+      expect(vista!.headers['X-Verificacion-Correo'], 'tok');
       expect(jsonDecode(vista!.body), {'primerNombre': 'Ana'});
     });
+
+    test(
+      'enviarCodigoCorreo y verificarCodigoCorreo usan las rutas públicas',
+      () async {
+        http.Request? vista;
+        await ApiRegistroGateway(api(200, alVer: (r) => vista = r))
+            .enviarCodigoCorreo('ana@gmail.com');
+        expect(vista!.url.path, '/clientes/correo/codigo');
+        expect(vista!.headers.containsKey('Authorization'), isFalse);
+        expect(jsonDecode(vista!.body), {'correoElectronico': 'ana@gmail.com'});
+
+        final token = await ApiRegistroGateway(
+          api(200, alVer: (r) => vista = r, datos: {'token': 'abc'}),
+        ).verificarCodigoCorreo('ana@gmail.com', '123456');
+        expect(token, 'abc');
+        expect(vista!.url.path, '/clientes/correo/verificar');
+        expect(jsonDecode(vista!.body), {
+          'correoElectronico': 'ana@gmail.com',
+          'codigo': '123456',
+        });
+      },
+    );
+
+    test(
+      'verificarCodigoCorreo sin token en la respuesta falla y 401 se propaga',
+      () async {
+        await expectLater(
+          ApiRegistroGateway(api(200))
+              .verificarCodigoCorreo('a@b.mx', '123456'),
+          throwsA(isA<ConexionException>()),
+        );
+        await expectLater(
+          ApiRegistroGateway(
+            api(401, mensaje: 'Código de verificación incorrecto'),
+          ).verificarCodigoCorreo('a@b.mx', '123456'),
+          throwsA(
+            isA<ApiException>().having(
+              (e) => e.message,
+              'mensaje',
+              'Código de verificación incorrecto.',
+            ),
+          ),
+        );
+      },
+    );
 
     test('409 conserva el mensaje del servidor que nombra los datos', () async {
       await expectLater(
         ApiRegistroGateway(
           api(409, mensaje: 'Ya están registrados: CURP y RFC'),
-        ).registrar({}),
+        ).registrar({}, 'tok'),
         throwsA(
           isA<ApiException>().having(
             (e) => e.message,
@@ -409,7 +458,7 @@ void main() {
 
     test('otros errores se propagan', () async {
       await expectLater(
-        ApiRegistroGateway(api(400)).registrar({}),
+        ApiRegistroGateway(api(400)).registrar({}, 'tok'),
         throwsA(isA<ApiException>().having((e) => e.statusCode, 'estado', 400)),
       );
     });
@@ -427,6 +476,7 @@ void main() {
     Future<void> abrir(
       WidgetTester tester, {
       Size tamano = const Size(900, 1800),
+      CodigoPostalRepository codigos = const SinCodigosPostales(),
     }) async {
       tester.view.physicalSize = tamano;
       tester.view.devicePixelRatio = 1;
@@ -437,6 +487,7 @@ void main() {
           home: RegistroPage(
             registro: registro,
             catalogos: CatalogosFalso(),
+            codigosPostales: codigos,
             alVolver: () => volvio++,
           ),
         ),
@@ -493,7 +544,7 @@ void main() {
     Future<void> paso2(WidgetTester t) async {
       await escribir(t, 'empresa', 'Acme SA');
       await elegir(t, 'ocupacion', 'Contabilidad');
-      await escribir(t, 'ingresoMensual', '15000');
+      await elegir(t, 'Ingreso mensual', r'$10,000 a $19,999');
       await boton(t, 'Continuar');
     }
 
@@ -505,6 +556,13 @@ void main() {
       await escribir(t, 'estado', 'CDMX');
       await escribir(t, 'codigoPostal', '06600');
       await boton(t, 'Continuar');
+    }
+
+    /// Último paso en dos tiempos: pide el código al correo y lo canjea para crear la cuenta.
+    Future<void> crearCuenta(WidgetTester t, {String codigo = '123456'}) async {
+      await boton(t, 'Crear mi cuenta');
+      await escribir(t, 'codigo', codigo);
+      await boton(t, 'Verificar y crear cuenta');
     }
 
     Future<void> paso4(WidgetTester t) async {
@@ -539,7 +597,7 @@ void main() {
       expect(find.text('Acceso a tu cuenta'), findsOneWidget);
       expect(find.textContaining(r'saldo de $0.00'), findsOneWidget);
       await paso4(tester);
-      await boton(tester, 'Crear mi cuenta');
+      await crearCuenta(tester);
 
       expect(find.text('¡Tu cuenta está lista!'), findsOneWidget);
       final d = registro.enviados.single;
@@ -549,7 +607,7 @@ void main() {
       expect(d['sexo'], 'Femenino');
       expect(d['estadoCivil'], 'Union libre');
       expect(d['telefonoAlternativo'], isNull);
-      expect(d['ingresoMensual'], 15000);
+      expect(d['rangoIngreso'], r'$10,000 a $19,999');
       expect(d['correoElectronico'], 'ana@gmail.com');
       expect(d['password'], 'Segura123!');
       expect(
@@ -566,6 +624,59 @@ void main() {
       expect(volvio, 1);
     });
 
+    testWidgets(
+      'el código postal llena estado y municipio y ofrece las colonias',
+      (tester) async {
+        await abrir(tester, codigos: CodigoPostalFalso({'06600': centro}));
+        await paso1(tester);
+        await boton(tester, 'Continuar'); // empresa omitida
+        expect(find.text('Paso 4 de 5'), findsOneWidget);
+
+        await escribir(tester, 'codigoPostal', '06600');
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<TextFormField>(campo('estado')).controller!.text,
+          'Ciudad de México',
+        );
+        expect(
+          tester.widget<TextFormField>(campo('municipio')).controller!.text,
+          'Cuauhtémoc',
+        );
+
+        await elegir(tester, 'colonia', 'Juárez');
+        await escribir(tester, 'calle', 'Reforma');
+        await escribir(tester, 'numeroExterior', '10');
+        await boton(tester, 'Continuar');
+        expect(find.text('Acceso a tu cuenta'), findsOneWidget);
+        await paso4(tester);
+        await crearCuenta(tester);
+
+        final dom = registro.enviados.single['domicilio']! as Map;
+        expect(dom['codigoPostal'], '06600');
+        expect(dom['estado'], 'Ciudad de México');
+        expect(dom['municipio'], 'Cuauhtémoc');
+        expect(dom['colonia'], 'Juárez');
+      },
+    );
+
+    testWidgets(
+      'un código postal desconocido deja capturar la colonia a mano',
+      (tester) async {
+        await abrir(tester, codigos: CodigoPostalFalso({}));
+        await paso1(tester);
+        await boton(tester, 'Continuar');
+
+        await escribir(tester, 'codigoPostal', '99999');
+        await tester.pumpAndSettle();
+
+        expect(campo('colonia'), findsOneWidget);
+        expect(
+          tester.widget<TextFormField>(campo('colonia')).controller!.text,
+          '',
+        );
+      },
+    );
+
     testWidgets('empresa y domicilio se pueden omitir: viajan como null', (
       tester,
     ) async {
@@ -580,12 +691,12 @@ void main() {
       expect(find.text('Acceso a tu cuenta'), findsOneWidget);
       expect(find.text('Omitir'), findsNothing); // el acceso sí es obligatorio
       await paso4(tester);
-      await boton(tester, 'Crear mi cuenta');
+      await crearCuenta(tester);
 
       final d = registro.enviados.single;
       expect(d['ocupacion'], isNull);
       expect(d['empresa'], isNull);
-      expect(d['ingresoMensual'], isNull);
+      expect(d['rangoIngreso'], isNull);
       expect(d['domicilio'], isNull);
       expect(d['primerNombre'], 'Ana');
     });
@@ -594,13 +705,15 @@ void main() {
       await abrir(tester);
       await paso1(tester);
       await escribir(tester, 'empresa', 'Acme SA');
+      await elegir(tester, 'Ingreso mensual', r'$10,000 a $19,999');
       await tester.tap(find.text('Omitir'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Omitir'));
       await tester.pumpAndSettle();
       await paso4(tester);
-      await boton(tester, 'Crear mi cuenta');
+      await crearCuenta(tester);
       expect(registro.enviados.single['empresa'], isNull);
+      expect(registro.enviados.single['rangoIngreso'], isNull);
     });
 
     testWidgets('entrar y salir de un campo opcional no lo marca obligatorio', (
@@ -610,19 +723,11 @@ void main() {
       await paso1(tester);
       await tester.tap(campo('empresa'));
       await tester.pump();
-      await tester.tap(campo('ingresoMensual'));
+      await tester.tap(campo('Ingreso mensual'));
       await tester.pump();
       await tester.tap(campo('empresa'));
       await tester.pump();
       expect(find.text('Este campo es obligatorio.'), findsNothing);
-    });
-
-    testWidgets('el ingreso mensual no admite punto decimal', (tester) async {
-      await abrir(tester);
-      await paso1(tester);
-      await escribir(tester, 'ingresoMensual', '150.50');
-      await tester.pump();
-      expect(find.text('15050'), findsOneWidget);
     });
 
     testWidgets('Continuar con la empresa vacía avanza', (tester) async {
@@ -649,12 +754,12 @@ void main() {
       tester,
     ) async {
       await abrir(tester);
-      await escribir(tester, 'primerNombre', 'Al');
+      await escribir(tester, 'primerNombre', 'A');
       await tester.pump();
-      expect(find.text('Solo letras, de 3 a 50 caracteres.'), findsOneWidget);
+      expect(find.text('Solo letras, de 2 a 50 caracteres.'), findsOneWidget);
       await escribir(tester, 'primerNombre', 'Alan');
       await tester.pump();
-      expect(find.text('Solo letras, de 3 a 50 caracteres.'), findsNothing);
+      expect(find.text('Solo letras, de 2 a 50 caracteres.'), findsNothing);
 
       await boton(tester, 'Continuar'); // no avanza: faltan datos del paso 1
       await pasoNombre(tester);
@@ -707,7 +812,7 @@ void main() {
       await tester.tap(find.text('Omitir'));
       await tester.pumpAndSettle();
       await paso4(tester);
-      await boton(tester, 'Crear mi cuenta');
+      await crearCuenta(tester);
       expect(registro.enviados.single['estadoCivil'], isNull);
     });
 
@@ -722,11 +827,11 @@ void main() {
       expect(find.text('Mínimo 3 caracteres.'), findsNWidgets(2));
     });
 
-    testWidgets('el primer nombre pide al menos 3 letras', (tester) async {
+    testWidgets('el primer nombre pide al menos 2 letras', (tester) async {
       await abrir(tester);
-      await escribir(tester, 'primerNombre', 'Al');
+      await escribir(tester, 'primerNombre', 'A');
       await boton(tester, 'Continuar');
-      expect(find.text('Solo letras, de 3 a 50 caracteres.'), findsOneWidget);
+      expect(find.text('Solo letras, de 2 a 50 caracteres.'), findsOneWidget);
     });
 
     testWidgets(
@@ -783,7 +888,10 @@ void main() {
         await tester.showKeyboard(campo('confirmacion'));
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pumpAndSettle();
-        expect(registro.enviados, hasLength(1));
+        // "Hecho" ya no crea la cuenta: primero se manda el código al correo.
+        expect(registro.codigosEnviados, ['ana@gmail.com']);
+        expect(find.text('Verifica tu correo'), findsOneWidget);
+        expect(registro.enviados, isEmpty);
       },
     );
 
@@ -812,13 +920,16 @@ void main() {
         await paso2(tester);
         await paso3(tester);
         await paso4(tester);
-        await boton(tester, 'Crear mi cuenta');
+        await crearCuenta(tester);
         expect(find.text('Ya están registrados: CURP y RFC.'), findsOneWidget);
         expect(find.text('Paso 5 de 5'), findsOneWidget);
 
         registro.error = null;
-        await boton(tester, 'Crear mi cuenta');
+        await boton(tester, 'Verificar y crear cuenta');
         expect(find.text('¡Tu cuenta está lista!'), findsOneWidget);
+        // El código se canjeó una sola vez: el reintento reutilizó el token.
+        expect(registro.verificados, hasLength(1));
+        expect(registro.tokensUsados, ['token-123456']);
       },
     );
 
@@ -938,7 +1049,7 @@ void main() {
       await paso2(tester);
       await paso3(tester);
       await paso4(tester);
-      await boton(tester, 'Crear mi cuenta');
+      await crearCuenta(tester);
       expect(
         find.text('No fue posible crear tu cuenta. Inténtalo de nuevo.'),
         findsOneWidget,
@@ -963,6 +1074,107 @@ void main() {
       // El domicilio apila sus campos con más aire y sí puede hacer scroll.
       await paso3(tester);
       expect(extra(), 0, reason: 'acceso');
+    });
+
+    testWidgets('pide el código al correo, lo canjea y registra con el token', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await paso1(tester);
+      await paso2(tester);
+      await paso3(tester);
+      await paso4(tester);
+      await boton(tester, 'Crear mi cuenta');
+
+      expect(find.text('Verifica tu correo'), findsOneWidget);
+      expect(find.text('Paso 5 de 5'), findsOneWidget);
+      expect(find.textContaining('ana@gmail.com'), findsOneWidget);
+      expect(registro.codigosEnviados, ['ana@gmail.com']);
+      expect(registro.enviados, isEmpty);
+
+      await escribir(tester, 'codigo', '12');
+      await boton(tester, 'Verificar y crear cuenta');
+      expect(find.text('Debe tener 6 dígitos.'), findsOneWidget);
+      expect(registro.verificados, isEmpty);
+
+      await escribir(tester, 'codigo', '123456');
+      await boton(tester, 'Verificar y crear cuenta');
+      expect(find.text('¡Tu cuenta está lista!'), findsOneWidget);
+      expect(registro.verificados, [('ana@gmail.com', '123456')]);
+      expect(registro.tokensUsados, ['token-123456']);
+      expect(registro.enviados.single['correoElectronico'], 'ana@gmail.com');
+    });
+
+    testWidgets('un código incorrecto muestra el aviso y deja corregirlo', (
+      tester,
+    ) async {
+      registro.errorAlVerificar = const ApiException(
+        401,
+        'Código de verificación incorrecto',
+      );
+      await abrir(tester);
+      await paso1(tester);
+      await paso2(tester);
+      await paso3(tester);
+      await paso4(tester);
+      await crearCuenta(tester, codigo: '000000');
+      expect(find.text('Código de verificación incorrecto'), findsOneWidget);
+      expect(find.text('Verifica tu correo'), findsOneWidget);
+      expect(registro.enviados, isEmpty);
+
+      registro.errorAlVerificar = null;
+      await escribir(tester, 'codigo', '654321');
+      await boton(tester, 'Verificar y crear cuenta');
+      expect(find.text('¡Tu cuenta está lista!'), findsOneWidget);
+      expect(registro.tokensUsados, ['token-654321']);
+    });
+
+    testWidgets('si no se puede mandar el código se queda en el acceso', (
+      tester,
+    ) async {
+      registro.errorAlEnviarCodigo = const ApiException(
+        502,
+        'No pudimos enviar el correo; inténtalo de nuevo',
+      );
+      await abrir(tester);
+      await paso1(tester);
+      await paso2(tester);
+      await paso3(tester);
+      await paso4(tester);
+      await boton(tester, 'Crear mi cuenta');
+
+      expect(
+        find.text('No pudimos enviar el correo; inténtalo de nuevo'),
+        findsOneWidget,
+      );
+      expect(find.text('Acceso a tu cuenta'), findsOneWidget);
+      expect(find.text('Verifica tu correo'), findsNothing);
+    });
+
+    testWidgets('reenviar manda otro código y Atrás no pide uno nuevo', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await paso1(tester);
+      await paso2(tester);
+      await paso3(tester);
+      await paso4(tester);
+      await boton(tester, 'Crear mi cuenta');
+
+      await tester.tap(find.text('Reenviar código'));
+      await tester.pumpAndSettle();
+      expect(registro.codigosEnviados, hasLength(2));
+
+      await tester.tap(find.text('Atrás'));
+      await tester.pumpAndSettle();
+      expect(find.text('Acceso a tu cuenta'), findsOneWidget);
+
+      await boton(tester, 'Crear mi cuenta');
+      expect(find.text('Verifica tu correo'), findsOneWidget);
+      expect(
+        registro.codigosEnviados,
+        hasLength(2),
+      ); // mismo correo: sigue valiendo
     });
 
     testWidgets('el enlace inferior regresa al login', (tester) async {

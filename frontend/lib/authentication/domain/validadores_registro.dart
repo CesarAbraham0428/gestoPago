@@ -1,4 +1,3 @@
-import '../../core/format/formatters.dart';
 import '../../core/validation/texto_seguro.dart';
 import 'validadores_credenciales.dart';
 
@@ -52,8 +51,8 @@ class ValidadoresRegistro {
   }
 
   /// Nombre o apellido: solo letras (sin espacios), de [min] a 50 caracteres.
-  /// Nombres y apellidos piden 3 por defecto.
-  static String? nombre(String? v, {bool opcional = false, int min = 3}) {
+  /// Nombres y apellidos piden 2 por defecto.
+  static String? nombre(String? v, {bool opcional = false, int min = 2}) {
     final t = v?.trim() ?? '';
     if (t.isEmpty) return opcional ? null : _obligatorio;
     return t.length >= min && t.length <= 50 && _letras.hasMatch(v!)
@@ -91,6 +90,13 @@ class ValidadoresRegistro {
     return (v ?? '').trim() == movil.trim() && movil.trim().isNotEmpty
         ? 'Debe ser distinto al teléfono móvil.'
         : null;
+  }
+
+  /// Código de 6 dígitos que se manda al correo para verificarlo.
+  static String? codigoCorreo(String? v) {
+    final t = v?.trim() ?? '';
+    if (t.isEmpty) return _obligatorio;
+    return RegExp(r'^\d{6}$').hasMatch(t) ? null : 'Debe tener 6 dígitos.';
   }
 
   static String? codigoPostal(String? v) {
@@ -155,26 +161,6 @@ class ValidadoresRegistro {
     }
     return fecha.isAfter(fechaMaximaNacimiento(hoy ?? DateTime.now()))
         ? 'Debes tener al menos 18 años.'
-        : null;
-  }
-
-  /// [entero]: solo pesos completos, sin punto decimal (el registro).
-  static String? ingreso(
-    String? v, {
-    bool opcional = false,
-    bool entero = false,
-  }) {
-    final t = v?.trim() ?? '';
-    if (t.isEmpty) return opcional ? null : _obligatorio;
-    if (entero) {
-      if (!RegExp(r'^\d{1,16}$').hasMatch(t)) {
-        return 'Escribe solo números enteros, sin punto decimal.';
-      }
-      return int.parse(t) > 0 ? null : 'Escribe un monto mayor a 0.';
-    }
-    final monto = parseMonto(t);
-    return monto == null || monto <= 0
-        ? 'Escribe un monto mayor a 0 (máximo 2 decimales).'
         : null;
   }
 
