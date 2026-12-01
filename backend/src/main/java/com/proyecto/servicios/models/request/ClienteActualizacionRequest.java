@@ -18,7 +18,7 @@ public record ClienteActualizacionRequest(
     @NotBlank @Pattern(regexp="[0-9]{10}") String telefonoMovil,
     @Pattern(regexp="[0-9]{10}") @com.proyecto.servicios.validation.TelefonoValido String telefonoAlternativo,
     @Size(max=50) @Pattern(regexp=com.proyecto.servicios.validation.FormatosCliente.CON_TEXTO) String ocupacion,
-    @Size(max=50) @Pattern(regexp=com.proyecto.servicios.validation.FormatosCliente.CON_TEXTO) String empresa,
+    @NotBlank @Size(max=50) @Pattern(regexp=com.proyecto.servicios.validation.FormatosCliente.CON_TEXTO) String empresa,
     RangoIngreso rangoIngreso,
     @Valid DomicilioRequest domicilio
 ) implements DatosCliente {

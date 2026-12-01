@@ -106,14 +106,14 @@ class ClienteValidationTest {
 
     @ParameterizedTest
     @CsvSource({"calle,Ab", "colonia,Ab", "municipio,Ab", "estado,Ab"})
-    void textosDeDomicilioPidenDe3a100Caracteres(String campo, String valor) throws Exception {
+    void textosDeDomicilioPidenDe3a80Caracteres(String campo, String valor) throws Exception {
         ObjectNode body = registro();
         ((ObjectNode) body.get("domicilio")).put(campo, valor);
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
             .anyMatch(v -> v.getPropertyPath().toString().equals("domicilio." + campo)));
-        ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(101));
+        ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(81));
         assertFalse(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
-        ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(100));
+        ((ObjectNode) body.get("domicilio")).put(campo, "A".repeat(80));
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
     }
 
@@ -128,10 +128,22 @@ class ClienteValidationTest {
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
     }
 
-    @Test void ocupacionEmpresaIngresoYDomicilioSonOpcionales() throws Exception {
+    @Test void ocupacionIngresoYDomicilioSonOpcionales() throws Exception {
         ObjectNode body = registro();
-        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("empresa"); body.remove("rangoIngreso"); body.remove("domicilio");
+        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("rangoIngreso"); body.remove("domicilio");
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void laEmpresaEsObligatoria(String valor) throws Exception {
+        ObjectNode sin = registro();
+        sin.remove("empresa");
+        ObjectNode vacia = registro().put("empresa", valor);
+        for (ObjectNode body : new ObjectNode[] {sin, vacia}) {
+            assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
+                .anyMatch(v -> v.getPropertyPath().toString().equals("empresa")));
+        }
     }
 
     @Test void siSeCapturaElDomicilioDebeVenirCompleto() throws Exception {

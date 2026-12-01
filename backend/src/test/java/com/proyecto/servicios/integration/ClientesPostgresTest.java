@@ -138,7 +138,7 @@ class ClientesPostgresTest {
     }
     @Test void registroSinOcupacionNiDomicilioSeCompletaDespuesPorPatch() throws Exception {
         ObjectNode body = registro("1");
-        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("empresa"); body.remove("rangoIngreso"); body.remove("domicilio");
+        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("rangoIngreso"); body.remove("domicilio");
         JsonNode c = crear(body); String token = bearer("1"); int id = c.get("id").asInt();
         assertAll(
             () -> assertTrue(c.get("domicilio").isNull()),

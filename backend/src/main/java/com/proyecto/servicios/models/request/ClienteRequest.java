@@ -21,7 +21,7 @@ public record ClienteRequest(
     @NotBlank @Pattern(regexp="[0-9]{10}") @com.proyecto.servicios.validation.TelefonoValido String telefonoMovil,
     @Pattern(regexp="[0-9]{10}") @com.proyecto.servicios.validation.TelefonoValido String telefonoAlternativo,
     @Size(max=50) @Pattern(regexp=FormatosCliente.CON_TEXTO) String ocupacion,
-    @Size(max=50) @Pattern(regexp=FormatosCliente.CON_TEXTO) String empresa,
+    @NotBlank @Size(max=50) @Pattern(regexp=FormatosCliente.CON_TEXTO) String empresa,
     RangoIngreso rangoIngreso,
     @Valid DomicilioRequest domicilio,
     @NotBlank @com.proyecto.servicios.validation.PasswordSegura String password
