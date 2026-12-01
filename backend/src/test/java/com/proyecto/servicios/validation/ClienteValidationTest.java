@@ -30,7 +30,7 @@ class ClienteValidationTest {
             {"primerNombre":"Ana","apellidoPaterno":"Pérez","apellidoMaterno":"Ruiz",
              "fechaNacimiento":"1990-01-01","curp":"PERA900101MDFRZN01","rfc":"PERA900101AB1",
              "sexo":"Femenino","nacionalidad":"Argentina","estadoCivil":"Soltero",
-             "correoElectronico":"ana@example.com","telefonoMovil":"0123456789",
+             "correoElectronico":"ana@example.com","telefonoMovil":"5512345678",
              "ocupacion":"Ingeniería","empresa":"Empresa","rangoIngreso":"$10,000 a $19,999",
              "domicilio":{"calle":"Reforma","numeroExterior":"10","colonia":"Centro",
              "municipio":"Cuauhtemoc","estado":"Ciudad de Mexico","codigoPostal":"06000","pais":"México"},
@@ -42,7 +42,7 @@ class ClienteValidationTest {
         ClienteRequest request = mapper.treeToValue(registro(), ClienteRequest.class);
         assertTrue(validator.validate(request).isEmpty());
         assertEquals("Argentina", request.nacionalidad());
-        assertEquals("0123456789", request.telefonoMovil());
+        assertEquals("5512345678", request.telefonoMovil());
         assertEquals("06000", request.domicilio().codigoPostal());
     }
 
@@ -50,6 +50,8 @@ class ClienteValidationTest {
     @CsvSource({"primerNombre,A1", "primerNombre,' A '", "apellidoPaterno,'  '",
         "apellidoMaterno,Ruiz2", "segundoNombre,'  '", "curp,ABC", "rfc,ABC",
         "correoElectronico,invalido", "telefonoMovil,123456789", "telefonoAlternativo,12345678901",
+        "telefonoMovil,0123456789", "telefonoMovil,1234567890", "telefonoMovil,5555555555",
+        "telefonoMovil,5151515151", "telefonoMovil,2345678901", "telefonoAlternativo,9876543210",
         "nacionalidad,' '",
         "fechaNacimiento,2999-01-01"})
     void rechazaCampoInvalido(String campo, String valor) throws Exception {

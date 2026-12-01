@@ -411,10 +411,10 @@ class ClienteServiceRegistroTest {
         when(clientes.findByRfcIgnoreCase("PERA900101AB1")).thenReturn(Optional.of(cliente));
         when(clientes.bloquearPorId(7)).thenReturn(Optional.of(cliente));
         when(domicilios.findByClienteId(7)).thenReturn(Optional.of(domicilio(cliente)));
-        when(clientes.existsByTelefonoMovilAndIdNot("5500000000", 7)).thenReturn(true);
+        when(clientes.existsByTelefonoMovilAndIdNot("5543217689", 7)).thenReturn(true);
 
         assertEquals("El teléfono móvil ya está registrado", assertThrows(DatosDuplicadosException.class,
-                () -> servicio().actualizarParcial(parche("{\"telefonoMovil\":\"5500000000\"}"), 9)).getMessage());
+                () -> servicio().actualizarParcial(parche("{\"telefonoMovil\":\"5543217689\"}"), 9)).getMessage());
     }
 
     @Test
@@ -423,11 +423,11 @@ class ClienteServiceRegistroTest {
         when(clientes.findByRfcIgnoreCase("PERA900101AB1")).thenReturn(Optional.of(cliente));
         when(clientes.bloquearPorId(7)).thenReturn(Optional.of(cliente));
         when(domicilios.findByClienteId(7)).thenReturn(Optional.of(domicilio(cliente)));
-        when(clientes.existsByTelefonoMovilAndIdNot("5500000000", 7)).thenReturn(true);
+        when(clientes.existsByTelefonoMovilAndIdNot("5543217689", 7)).thenReturn(true);
 
         assertEquals("El teléfono alternativo ya es el móvil de otra cuenta", assertThrows(
                 DatosDuplicadosException.class,
-                () -> servicio().actualizarParcial(parche("{\"telefonoAlternativo\":\"5500000000\"}"), 9))
+                () -> servicio().actualizarParcial(parche("{\"telefonoAlternativo\":\"5543217689\"}"), 9))
                 .getMessage());
         assertThrows(ValidacionException.class, () -> servicio().actualizarParcial(
                 parche("{\"telefonoAlternativo\":\"" + cliente.getTelefonoMovil() + "\"}"), 9));
@@ -437,15 +437,15 @@ class ClienteServiceRegistroTest {
     void registrarRechazaUnAlternativoIgualAlMovilPropioOAjeno() {
         ClienteRequest base = solicitud(LocalDate.of(1990, 1, 1), PASSWORD);
         ClienteRequest igualAlPropio = conAlternativo(base, base.telefonoMovil());
-        ClienteRequest deOtro = conAlternativo(base, "5500000000");
-        when(clientes.existsByTelefonoMovil("5500000000")).thenReturn(true);
+        ClienteRequest deOtro = conAlternativo(base, "5543217689");
+        when(clientes.existsByTelefonoMovil("5543217689")).thenReturn(true);
 
         assertEquals("El teléfono alternativo debe ser distinto al móvil", assertThrows(
                 ValidacionException.class, () -> servicio().registrar(igualAlPropio)).getMessage());
         assertEquals("El teléfono alternativo ya es el móvil de otra cuenta", mensajeDeRegistro(deOtro));
         verify(clientes, never()).saveAndFlush(any());
         assertEquals(List.of(DatosDuplicadosException.TELEFONO_ALTERNATIVO), servicio().datosDuplicados(
-                new ClienteDisponibilidadRequest(null, null, null, "5500000000", null)));
+                new ClienteDisponibilidadRequest(null, null, null, "5543217689", null)));
     }
 
     private static ClienteRequest conAlternativo(ClienteRequest base, String alternativo) {

@@ -16,7 +16,7 @@ public record ClienteActualizacionRequest(
     EstadoCivil estadoCivil,
     @NotBlank @Email @Size(max=100) String correoElectronico,
     @NotBlank @Pattern(regexp="[0-9]{10}") String telefonoMovil,
-    @Pattern(regexp="[0-9]{10}") String telefonoAlternativo,
+    @Pattern(regexp="[0-9]{10}") @com.proyecto.servicios.validation.TelefonoValido String telefonoAlternativo,
     @Size(max=50) @Pattern(regexp=com.proyecto.servicios.validation.FormatosCliente.CON_TEXTO) String ocupacion,
     @Size(max=50) @Pattern(regexp=com.proyecto.servicios.validation.FormatosCliente.CON_TEXTO) String empresa,
     RangoIngreso rangoIngreso,
