@@ -31,7 +31,7 @@ class ClienteValidationTest {
              "fechaNacimiento":"1990-01-01","curp":"PERA900101MDFRZN01","rfc":"PERA900101AB1",
              "sexo":"Femenino","nacionalidad":"Argentina","estadoCivil":"Soltero",
              "correoElectronico":"ana@example.com","telefonoMovil":"0123456789",
-             "ocupacion":"Ingeniería","empresa":"Empresa","ingresoMensual":12000.50,
+             "ocupacion":"Ingeniería","empresa":"Empresa","rangoIngreso":"$10,000 a $19,999",
              "domicilio":{"calle":"Reforma","numeroExterior":"10","colonia":"Centro",
              "municipio":"Cuauhtemoc","estado":"Ciudad de Mexico","codigoPostal":"06000","pais":"México"},
              "password":"Segura123!"}
@@ -50,7 +50,7 @@ class ClienteValidationTest {
     @CsvSource({"primerNombre,A1", "primerNombre,' A '", "apellidoPaterno,'  '",
         "apellidoMaterno,Ruiz2", "segundoNombre,'  '", "curp,ABC", "rfc,ABC",
         "correoElectronico,invalido", "telefonoMovil,123456789", "telefonoAlternativo,12345678901",
-        "nacionalidad,' '", "ingresoMensual,0", "ingresoMensual,-1", "ingresoMensual,1.001",
+        "nacionalidad,' '",
         "fechaNacimiento,2999-01-01"})
     void rechazaCampoInvalido(String campo, String valor) throws Exception {
         ObjectNode body = registro().put(campo, valor);
@@ -83,16 +83,20 @@ class ClienteValidationTest {
         assertTrue(validator.validate(request).isEmpty());
     }
 
+    @Test void rechazaUnRangoDeIngresoQueNoExiste() throws Exception {
+        ObjectNode body = registro().put("rangoIngreso", "Mucho dinero");
+        assertThrows(JsonProcessingException.class, () -> mapper.treeToValue(body, ClienteRequest.class));
+    }
     @ParameterizedTest
-    @ValueSource(ints={3, 50})
+    @ValueSource(ints={2, 50})
     void aceptaLosLimitesInclusivosDeLongitudDelNombre(int longitud) throws Exception {
         var request = mapper.treeToValue(registro().put("primerNombre", "A".repeat(longitud)), ClienteRequest.class);
         assertTrue(validator.validate(request).isEmpty());
     }
 
     @ParameterizedTest
-    @CsvSource({"primerNombre,Al", "segundoNombre,Jo", "apellidoPaterno,Li", "apellidoMaterno,Li", "password,Segura#Clave2026", "password,Seg#1ab"})
-    void rechazaNombresYApellidosDe2CaracteresYPasswordsFueraDe8A12(String campo, String valor) throws Exception {
+    @CsvSource({"primerNombre,A", "segundoNombre,J", "apellidoPaterno,L", "apellidoMaterno,L", "password,Segura#Clave2026", "password,Seg#1ab"})
+    void rechazaNombresYApellidosDe1CaracterYPasswordsFueraDe8A12(String campo, String valor) throws Exception {
         ObjectNode body = registro().put(campo, valor);
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).stream()
             .anyMatch(v -> v.getPropertyPath().toString().equals(campo)));
@@ -124,7 +128,7 @@ class ClienteValidationTest {
 
     @Test void ocupacionEmpresaIngresoYDomicilioSonOpcionales() throws Exception {
         ObjectNode body = registro();
-        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("empresa"); body.remove("ingresoMensual"); body.remove("domicilio");
+        body.remove("estadoCivil"); body.remove("ocupacion"); body.remove("empresa"); body.remove("rangoIngreso"); body.remove("domicilio");
         assertTrue(validator.validate(mapper.treeToValue(body, ClienteRequest.class)).isEmpty());
     }
 

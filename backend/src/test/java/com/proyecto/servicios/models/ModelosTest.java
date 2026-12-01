@@ -71,7 +71,7 @@ class ModelosTest {
 
     private ClienteRequest clienteRequest() {
         return new ClienteRequest("A", null, "B", "C", LocalDate.of(1990, 1, 1), "C", "R", null, "N", null,
-                "a@b.mx", "5555555555", null, "O", "E", BigDecimal.ONE, null, "P");
+                "a@b.mx", "5555555555", null, "O", "E", com.proyecto.servicios.entity.sf.RangoIngreso.Menos_5mil, null, "P");
     }
 
     @Test
@@ -136,7 +136,7 @@ class ModelosTest {
     @Test
     void elHistorialOmiteLosCamposNulos() throws Exception {
         HistorialPagoResponse pago = new HistorialPagoResponse("upc", "APROBADO", null, null, 1, 2,
-                BigDecimal.TEN, BigDecimal.ONE, BigDecimal.valueOf(11), null, null, null, null, null);
+                BigDecimal.TEN, BigDecimal.ONE, BigDecimal.valueOf(11), null, null, null, null, null, null);
 
         JsonNode json = mapper.findAndRegisterModules().valueToTree(pago);
 

@@ -50,7 +50,7 @@ class ClientePatchTest {
              "apellidoMaterno":"Ruiz","fechaNacimiento":"1990-01-01","curp":"PERA900101MDFRZN01",
              "rfc":"PERA900101AB1","sexo":"Femenino","nacionalidad":"Mexicana","estadoCivil":"Soltero",
              "correoElectronico":"ana@example.com","telefonoMovil":"5512345678","ocupacion":"Ingeniería",
-             "empresa":"Empresa","ingresoMensual":12000}
+             "empresa":"Empresa","rangoIngreso":"$10,000 a $19,999"}
             """, Cliente.class);
         domicilio = mapper.readValue("""
             {"id":8,"calle":"Reforma","numeroExterior":"10","colonia":"Centro","municipio":"Cuauhtemoc",
@@ -64,14 +64,14 @@ class ClientePatchTest {
         prepararLectura(); prepararRespuesta();
         var response = actualizar(mapper.readTree("""
             {"primerNombre":"Luisa","telefonoMovil":"5598765432",
-             "domicilio":{"calle":"Insurgentes"},"empresa":"Nueva empresa","ingresoMensual":15000}
+             "domicilio":{"calle":"Insurgentes"},"empresa":"Nueva empresa","rangoIngreso":"$20,000 a $39,999"}
             """));
         assertAll(
             () -> assertEquals("Luisa", response.primerNombre()),
             () -> assertEquals("5598765432", response.telefonoMovil()),
             () -> assertEquals("Insurgentes", response.domicilio().calle()),
             () -> assertEquals("Nueva empresa", response.empresa()),
-            () -> assertEquals(0, new BigDecimal("15000").compareTo(response.ingresoMensual())),
+            () -> assertEquals(RangoIngreso.De_20mil_a_40mil, response.rangoIngreso()),
             () -> assertEquals("Perez", response.apellidoPaterno()),
             () -> assertEquals("06000", response.domicilio().codigoPostal()),
             () -> assertEquals("PERA900101MDFRZN01", response.curp()),
@@ -85,13 +85,13 @@ class ClientePatchTest {
         comprobarRechazoSinCambios(mapper.createObjectNode().put(campo, "cambio"), ValidacionException.class);
     }
     @ParameterizedTest @ValueSource(strings={"{\"primerNombre\":null}", "{\"telefonoMovil\":\"123\"}",
-        "{\"domicilio\":{\"codigoPostal\":\"123\"}}", "{\"fechaNacimiento\":\"2999-01-01\"}",
-        "{\"ingresoMensual\":0}"})
+        "{\"domicilio\":{\"codigoPostal\":\"123\"}}", "{\"fechaNacimiento\":\"2999-01-01\"}"})
     void rechazaDatosInvalidosSinMutarEntidades(String json) throws Exception {
         prepararLectura();
         comprobarRechazoSinCambios(mapper.readTree(json), ConstraintViolationException.class);
     }
-    @ParameterizedTest @ValueSource(strings={"{\"domicilio\":{\"id\":8}}", "{\"sexo\":\"valor-invalido\"}"})
+    @ParameterizedTest @ValueSource(strings={"{\"domicilio\":{\"id\":8}}", "{\"sexo\":\"valor-invalido\"}",
+        "{\"rangoIngreso\":\"nada\"}"})
     void rechazaFormatosOCamposAnidadosNoPermitidosSinMutarEntidades(String json) throws Exception {
         prepararLectura();
         comprobarRechazoSinCambios(mapper.readTree(json), ValidacionException.class);
@@ -181,7 +181,7 @@ class ClientePatchTest {
         assertEquals("Empresa", cliente.getEmpresa());
     }
     @Test void agregaElDomicilioYLaOcupacionAUnClienteQueNoLosTenia() throws Exception {
-        cliente.setOcupacion(null); cliente.setEmpresa(null); cliente.setIngresoMensual(null);
+        cliente.setOcupacion(null); cliente.setEmpresa(null); cliente.setRangoIngreso(null);
         when(clientes.findByRfcIgnoreCase("PERA900101AB1")).thenReturn(Optional.of(cliente));
         when(clientes.bloquearPorId(7)).thenReturn(Optional.of(cliente));
         when(domicilios.findByClienteId(7)).thenReturn(Optional.empty(), Optional.empty(), Optional.of(domicilio));
@@ -189,7 +189,7 @@ class ClientePatchTest {
         prepararRespuesta();
 
         var response = actualizar(mapper.readTree("""
-            {"ocupacion":"Contabilidad","empresa":"Acme","ingresoMensual":9000,
+            {"ocupacion":"Contabilidad","empresa":"Acme","rangoIngreso":"$5,000 a $9,999",
              "domicilio":{"calle":"Reforma","numeroExterior":"10","numeroInterior":null,"colonia":"Centro",
              "municipio":"Cuauhtemoc","estado":"CDMX","codigoPostal":"06000","pais":"México"}}
             """));

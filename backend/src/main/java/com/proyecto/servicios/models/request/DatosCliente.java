@@ -1,8 +1,8 @@
 package com.proyecto.servicios.models.request;
 
 import com.proyecto.servicios.entity.sf.EstadoCivil;
+import com.proyecto.servicios.entity.sf.RangoIngreso;
 import com.proyecto.servicios.entity.sf.Sexo;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /** Datos personales y de contacto que comparten el registro y la actualización de un cliente. */
@@ -33,7 +33,7 @@ public interface DatosCliente {
 
     String empresa();
 
-    BigDecimal ingresoMensual();
+    RangoIngreso rangoIngreso();
 
     DomicilioRequest domicilio();
 }
