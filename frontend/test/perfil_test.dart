@@ -439,7 +439,7 @@ void main() {
       await tester.tap(find.text('Editar perfil'));
       await tester.pumpAndSettle();
       // Un campo editable sin datos se sombrea; con datos queda con el fondo normal.
-      final empresa = find.widgetWithText(TextFormField, 'Empresa (opcional)');
+      final empresa = find.widgetWithText(TextFormField, 'Empresa');
       Color? relleno() => tester
           .widget<InputDecorator>(
             find.descendant(of: empresa, matching: find.byType(InputDecorator)),
@@ -514,17 +514,14 @@ void main() {
 
         await tester.tap(find.text('Editar perfil'));
         await tester.pumpAndSettle();
-        // Sin capturar nada no se exige el domicilio ni hay nada que guardar.
+        // La empresa es obligatoria: sin ella no se guarda, aunque el domicilio no se exija.
         await tester.tap(find.text('Guardar cambios'));
         await tester.pumpAndSettle();
-        expect(find.text('Este campo es obligatorio.'), findsNothing);
         expect(repo.cambiosRecibidos, isEmpty);
-
-        // Sin cambios la pantalla vuelve a la vista: se entra a editar de nuevo.
-        await drenarToasts(
-          tester,
-        ); // el aviso tapa el botón arriba a la derecha
-        await tester.tap(find.text('Editar perfil'));
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Empresa'),
+          'Acme',
+        );
         await tester.pumpAndSettle();
 
         // Un domicilio a medias sí se rechaza: calle de 2 letras y el resto vacío.
@@ -561,7 +558,7 @@ void main() {
 
         final cambios = repo.cambiosRecibidos.single;
         expect(cambios['ocupacion'], 'Contabilidad');
-        expect(cambios.containsKey('empresa'), isFalse);
+        expect(cambios['empresa'], 'Acme');
         expect((cambios['domicilio']! as Map)['calle'], 'Reforma');
         expect((cambios['domicilio']! as Map)['pais'], 'México');
         await drenarToasts(tester);
@@ -647,7 +644,7 @@ void main() {
       await tester.tap(find.text('Editar perfil'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextFormField, 'Empresa (opcional)'),
+        find.widgetWithText(TextFormField, 'Empresa'),
         'Nueva',
       );
       await tester.tap(find.text('Guardar cambios'));

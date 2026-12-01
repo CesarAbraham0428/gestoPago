@@ -50,12 +50,12 @@ const List<_Paso> _pasos = [
   ),
   (
     titulo: 'Tu empresa',
-    subtitulo: 'Opcional: dónde trabajas y cuánto ingresas.',
+    subtitulo: 'Dónde trabajas y cuánto ingresas.',
     etiqueta: 'Empresa',
     icono: Icons.business_center_outlined,
     color: AppColors.azul,
     tenue: AppColors.azulTenue,
-    opcional: true,
+    opcional: false,
   ),
   (
     titulo: 'Tu domicilio',
@@ -78,7 +78,7 @@ const List<_Paso> _pasos = [
 ];
 
 /// Pantalla para crear una cuenta (adaptador de entrada), en cinco pasos:
-/// nombre, identidad, empresa, domicilio y acceso. Empresa y domicilio son opcionales (se pueden omitir y
+/// nombre, identidad, empresa, domicilio y acceso. La empresa es obligatoria; el domicilio es opcional (se puede omitir y
 /// completar después en "Editar perfil"). Cada paso cabe en pantalla. El servidor crea además la
 /// cuenta bancaria del usuario, ligada a él y con saldo cero.
 class RegistroPage extends StatefulWidget {
@@ -134,10 +134,8 @@ class _RegistroPageState extends State<RegistroPage> {
   /// Paso "Datos" (CURP, RFC y teléfono): se comprueba aquí que no estén repetidos.
   static const _pasoDatos = 1;
 
-  /// Pasos opcionales y los campos que se vacían al omitirlos.
-  static const _pasoEmpresa = 2;
+  /// Paso opcional (domicilio) y los campos que se vacían al omitirlo.
   static const _pasoDomicilio = 3;
-  static const _camposEmpresa = ['empresa', 'ocupacion'];
   static const _camposDomicilio = [
     'calle',
     'numeroExterior',
@@ -238,7 +236,7 @@ class _RegistroPageState extends State<RegistroPage> {
       'correoElectronico': _t('correo'),
       'telefonoMovil': _t('telefonoMovil'),
       'telefonoAlternativo': _opcional('telefonoAlternativo'),
-      // Empresa y domicilio se pueden omitir: vacíos viajan como null.
+      // El domicilio se puede omitir: vacío viaja como null.
       'ocupacion': _opcional('ocupacion'),
       'empresa': _opcional('empresa'),
       'rangoIngreso': _rangoIngreso,
@@ -360,16 +358,14 @@ class _RegistroPageState extends State<RegistroPage> {
     }
   }
 
-  /// Salta un paso opcional: se vacían sus campos para que no viaje nada de él.
+  /// Salta el domicilio: se vacían sus campos para que no viaje nada de él.
   void _omitir() {
-    final campos = _paso == _pasoEmpresa ? _camposEmpresa : _camposDomicilio;
-    for (final k in campos) {
+    for (final k in _camposDomicilio) {
       _c[k]!.clear();
     }
-    if (_paso == _pasoDomicilio) _c['pais']!.clear();
+    _c['pais']!.clear();
     _claves[_paso].currentState?.reset();
     setState(() {
-      if (_paso == _pasoEmpresa) _rangoIngreso = null;
       _paso++;
       _intentoContinuar = false;
       _error = null;
@@ -613,48 +609,44 @@ class _RegistroPageState extends State<RegistroPage> {
   // --- Pasos ---------------------------------------------------------------
 
   Widget _nombre() => _Columna(gap: _gap, [
-    _fila([
-      _campo(
-        'primerNombre',
-        'Primer nombre',
-        validator: (v) => ValidadoresRegistro.nombre(v),
-        letras: true,
-        max: 50,
-        min: 2,
-        capitalizar: TextCapitalization.words,
-        hints: [AutofillHints.givenName],
-      ),
-      _campo(
-        'segundoNombre',
-        'Segundo nombre (opcional)',
-        validator: (v) => ValidadoresRegistro.nombre(v, opcional: true),
-        letras: true,
-        max: 50,
-        min: 2,
-        capitalizar: TextCapitalization.words,
-      ),
-    ]),
-    _fila([
-      _campo(
-        'apellidoPaterno',
-        'Apellido paterno',
-        validator: ValidadoresRegistro.nombre,
-        letras: true,
-        max: 50,
-        min: 2,
-        capitalizar: TextCapitalization.words,
-        hints: [AutofillHints.familyName],
-      ),
-      _campo(
-        'apellidoMaterno',
-        'Apellido materno',
-        validator: ValidadoresRegistro.nombre,
-        letras: true,
-        max: 50,
-        min: 2,
-        capitalizar: TextCapitalization.words,
-      ),
-    ]),
+    _campo(
+      'primerNombre',
+      'Primer nombre',
+      validator: (v) => ValidadoresRegistro.nombre(v),
+      letras: true,
+      max: 50,
+      min: 2,
+      capitalizar: TextCapitalization.words,
+      hints: [AutofillHints.givenName],
+    ),
+    _campo(
+      'segundoNombre',
+      'Segundo nombre (opcional)',
+      validator: (v) => ValidadoresRegistro.nombre(v, opcional: true),
+      letras: true,
+      max: 50,
+      min: 2,
+      capitalizar: TextCapitalization.words,
+    ),
+    _campo(
+      'apellidoPaterno',
+      'Apellido paterno',
+      validator: ValidadoresRegistro.nombre,
+      letras: true,
+      max: 50,
+      min: 2,
+      capitalizar: TextCapitalization.words,
+      hints: [AutofillHints.familyName],
+    ),
+    _campo(
+      'apellidoMaterno',
+      'Apellido materno',
+      validator: ValidadoresRegistro.nombre,
+      letras: true,
+      max: 50,
+      min: 2,
+      capitalizar: TextCapitalization.words,
+    ),
     _fila([
       TextFormField(
         key: const ValueKey('reg-fecha'),
@@ -739,9 +731,8 @@ class _RegistroPageState extends State<RegistroPage> {
   Widget _empresa() => _Columna(gap: _gap, [
     _campo(
       'empresa',
-      'Empresa donde trabajas (opcional)',
+      'Empresa donde trabajas',
       validator: ValidadoresRegistro.empresa,
-      opcional: true,
       espacios: true,
       max: 50,
       capitalizar: TextCapitalization.words,
@@ -804,7 +795,7 @@ class _RegistroPageState extends State<RegistroPage> {
       opcional: true,
       espacios: true,
       letras: true,
-      max: 100,
+      max: 80,
       min: 3,
       capitalizar: TextCapitalization.words,
       hints: [AutofillHints.addressState],
@@ -816,7 +807,7 @@ class _RegistroPageState extends State<RegistroPage> {
       opcional: true,
       espacios: true,
       letras: true,
-      max: 100,
+      max: 80,
       min: 3,
       capitalizar: TextCapitalization.words,
     ),
@@ -840,7 +831,7 @@ class _RegistroPageState extends State<RegistroPage> {
         opcional: true,
         espacios: true,
         letras: true,
-        max: 100,
+        max: 80,
         min: 3,
         capitalizar: TextCapitalization.words,
       ),
@@ -852,7 +843,7 @@ class _RegistroPageState extends State<RegistroPage> {
       opcional: true,
       espacios: true,
       letras: true,
-      max: 100,
+      max: 80,
       min: 3,
       capitalizar: TextCapitalization.words,
       hints: [AutofillHints.streetAddressLine1],
@@ -1122,8 +1113,8 @@ class _RegistroPageState extends State<RegistroPage> {
         labelText: etiqueta,
         prefixText: prefijo,
         prefixIcon: icono == null ? null : Icon(icono, color: AppColors.marca),
-        // Longitud en vivo dentro del campo (no resta alto al formulario).
-        suffix: contador
+        // Longitud en vivo bajo el campo, en su esquina inferior derecha.
+        counter: contador
             ? ContadorLongitud(controlador: _c[nombre]!, max: max, min: min)
             : null,
       ),

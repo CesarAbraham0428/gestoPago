@@ -106,9 +106,9 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
     // No es editable, pero la API recibe el perfil completo.
     'telefonoMovil': widget.perfil.telefonoMovil,
     'telefonoAlternativo': _opcional('telefonoAlternativo'),
-    // Empleo y domicilio son opcionales: vacíos viajan como null.
+    // La empresa es obligatoria; ocupación e ingreso son opcionales y vacíos viajan como null.
     'ocupacion': _opcional('ocupacion'),
-    'empresa': _opcional('empresa'),
+    'empresa': _t('empresa'),
     'rangoIngreso': _rangoIngreso,
     'domicilio': _domicilioOmitido
         ? null
@@ -191,11 +191,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
     ),
   );
 
-  /// Las mismas reglas del registro ([ValidadoresRegistro]); vacío es válido
-  /// en los campos opcionales de empleo y domicilio.
-  static String? Function(String?) _siHay(String? Function(String?) regla) =>
-      (v) => (v ?? '').trim().isEmpty ? null : regla(v);
-
+  /// Las mismas reglas del registro ([ValidadoresRegistro]).
   /// Campo de domicilio: obligatorio, salvo que el domicilio se esté omitiendo.
   String? Function(String?) _dom(String? Function(String?) regla) =>
       (v) => _domicilioOmitido ? null : regla(v);
@@ -209,7 +205,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
           widget.perfil.telefonoMovil,
         ) ??
         _rechazo('telefonoAlternativo', v),
-    'empresa': _siHay(ValidadoresRegistro.empresa),
+    'empresa': ValidadoresRegistro.empresa,
     'calle': _dom(ValidadoresRegistro.textoDomicilio),
     'numeroExterior': _dom(ValidadoresRegistro.numeroDomicilio),
     'numeroInterior': (v) =>
@@ -252,8 +248,8 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
           decoration: InputDecoration(
             labelText: etiqueta,
             fillColor: controlador.text.isEmpty ? _sinDatos : null,
-            // Longitud en vivo dentro del campo (no resta alto al formulario).
-            suffix: ContadorLongitud(
+            // Longitud en vivo bajo el campo, en su esquina inferior derecha.
+            counter: ContadorLongitud(
               controlador: controlador,
               max: digitos ?? max,
               min: min,
@@ -369,7 +365,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                 habilitado: !widget.guardando,
                 opcional: true,
               ),
-              _campo('empresa', 'Empresa (opcional)', max: 50, espacios: true),
+              _campo('empresa', 'Empresa', max: 50, espacios: true),
               DropdownButtonFormField<String>(
                 key: const ValueKey('perfil-rango-ingreso'),
                 initialValue: _rangoIngreso,
@@ -396,7 +392,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
               _campo(
                 'estado',
                 'Estado',
-                max: 100,
+                max: 80,
                 min: 3,
                 espacios: true,
                 letras: true,
@@ -404,7 +400,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
               _campo(
                 'municipio',
                 'Municipio o alcaldía',
-                max: 100,
+                max: 80,
                 min: 3,
                 espacios: true,
                 letras: true,
@@ -422,7 +418,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                 _campo(
                   'colonia',
                   'Colonia',
-                  max: 100,
+                  max: 80,
                   min: 3,
                   espacios: true,
                   letras: true,
@@ -430,7 +426,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
               _campo(
                 'calle',
                 'Calle',
-                max: 100,
+                max: 80,
                 min: 3,
                 espacios: true,
                 letras: true,

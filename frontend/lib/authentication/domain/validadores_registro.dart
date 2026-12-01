@@ -37,9 +37,9 @@ class ValidadoresRegistro {
   }
 
   /// Domicilio (registro y perfil comparten estas reglas, igual que `DomicilioRequest`):
-  /// calle, colonia, municipio y estado: solo letras, de 3 a 100 caracteres.
+  /// calle, colonia, municipio y estado: solo letras, de 3 a 80 caracteres.
   static String? textoDomicilio(String? v) =>
-      requerido(v, min: 3, max: 100, letras: true);
+      requerido(v, min: 3, max: 80, letras: true);
 
   /// Empresa: letras y números, hasta 50 caracteres (hay razones sociales con cifras).
   static String? empresa(String? v) => requerido(v, max: 50);

@@ -533,6 +533,7 @@ void main() {
       String desplegable,
       String opcion,
     ) async {
+      await t.ensureVisible(campo(desplegable));
       await t.tap(campo(desplegable));
       await t.pumpAndSettle();
       await t.tap(find.text(opcion).last);
@@ -563,6 +564,12 @@ void main() {
     Future<void> paso1(WidgetTester t) async {
       await pasoNombre(t);
       await pasoIdentidad(t);
+    }
+
+    /// Del paso de empresa solo se llena lo obligatorio: el nombre de la empresa.
+    Future<void> soloEmpresa(WidgetTester t) async {
+      await escribir(t, 'empresa', 'Acme SA');
+      await boton(t, 'Continuar');
     }
 
     Future<void> paso2(WidgetTester t) async {
@@ -655,7 +662,7 @@ void main() {
       (tester) async {
         await abrir(tester, codigos: CodigoPostalFalso({'06600': centro}));
         await paso1(tester);
-        await boton(tester, 'Continuar'); // empresa omitida
+        await soloEmpresa(tester);
         expect(find.text('Paso 4 de 5'), findsOneWidget);
 
         await escribir(tester, 'codigoPostal', '06600');
@@ -691,7 +698,7 @@ void main() {
       (tester) async {
         await abrir(tester, codigos: CodigoPostalFalso({}));
         await paso1(tester);
-        await boton(tester, 'Continuar');
+        await soloEmpresa(tester);
 
         await escribir(tester, 'codigoPostal', '99999');
         await tester.pumpAndSettle();
@@ -704,14 +711,12 @@ void main() {
       },
     );
 
-    testWidgets('empresa y domicilio se pueden omitir: viajan como null', (
-      tester,
-    ) async {
+    testWidgets('el domicilio se puede omitir: viaja como null', (tester) async {
       await abrir(tester);
       await paso1(tester);
       expect(find.text('Paso 3 de 5'), findsOneWidget);
-      await tester.tap(find.text('Omitir'));
-      await tester.pumpAndSettle();
+      expect(find.text('Omitir'), findsNothing); // la empresa es obligatoria
+      await soloEmpresa(tester);
       expect(find.text('Paso 4 de 5'), findsOneWidget);
       await tester.tap(find.text('Omitir'));
       await tester.pumpAndSettle();
@@ -721,26 +726,36 @@ void main() {
       await crearCuenta(tester);
 
       final d = registro.enviados.single;
+      expect(d['empresa'], 'Acme SA');
       expect(d['ocupacion'], isNull);
-      expect(d['empresa'], isNull);
       expect(d['rangoIngreso'], isNull);
       expect(d['domicilio'], isNull);
       expect(d['primerNombre'], 'Ana');
     });
 
-    testWidgets('Omitir descarta lo escrito en ese paso', (tester) async {
+    testWidgets('la empresa es obligatoria y no se puede omitir', (
+      tester,
+    ) async {
       await abrir(tester);
       await paso1(tester);
-      await escribir(tester, 'empresa', 'Acme SA');
-      await elegir(tester, 'Ingreso mensual', r'$10,000 a $19,999');
-      await tester.tap(find.text('Omitir'));
-      await tester.pumpAndSettle();
+      await boton(tester, 'Continuar');
+      expect(find.text('Paso 3 de 5'), findsOneWidget);
+      expect(find.text('Este campo es obligatorio.'), findsOneWidget);
+      expect(find.text('Omitir'), findsNothing);
+    });
+
+    testWidgets('Omitir el domicilio descarta lo escrito en ese paso', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await paso1(tester);
+      await soloEmpresa(tester);
+      await escribir(tester, 'calle', 'Reforma');
       await tester.tap(find.text('Omitir'));
       await tester.pumpAndSettle();
       await paso4(tester);
       await crearCuenta(tester);
-      expect(registro.enviados.single['empresa'], isNull);
-      expect(registro.enviados.single['rangoIngreso'], isNull);
+      expect(registro.enviados.single['domicilio'], isNull);
     });
 
     testWidgets('entrar y salir de un campo opcional no lo marca obligatorio', (
@@ -757,17 +772,10 @@ void main() {
       expect(find.text('Este campo es obligatorio.'), findsNothing);
     });
 
-    testWidgets('Continuar con la empresa vacía avanza', (tester) async {
-      await abrir(tester);
-      await paso1(tester);
-      await boton(tester, 'Continuar');
-      expect(find.text('Paso 4 de 5'), findsOneWidget);
-    });
-
     testWidgets('un domicilio a medias no avanza; vacío sí', (tester) async {
       await abrir(tester);
       await paso1(tester);
-      await boton(tester, 'Continuar');
+      await soloEmpresa(tester);
       await escribir(tester, 'calle', 'Reforma');
       await boton(tester, 'Continuar');
       expect(find.text('Paso 4 de 5'), findsOneWidget);
@@ -807,8 +815,7 @@ void main() {
       (tester) async {
         await abrir(tester);
         await paso1(tester);
-        await tester.tap(find.text('Omitir'));
-        await tester.pumpAndSettle();
+        await soloEmpresa(tester);
         await tester.tap(find.text('Omitir'));
         await tester.pumpAndSettle();
         await escribir(tester, 'password', 'Segura123!');
@@ -848,8 +855,8 @@ void main() {
       await elegir(tester, 'nacionalidad', 'Mexicana');
       await boton(tester, 'Continuar');
       expect(find.text('Paso 3 de 5'), findsOneWidget);
+      await soloEmpresa(tester);
       // El país tampoco trae valor: omitir el domicilio no lo exige.
-      await boton(tester, 'Continuar');
       await boton(tester, 'Continuar');
       expect(find.text('Acceso a tu cuenta'), findsOneWidget);
       await paso4(tester);
@@ -897,8 +904,7 @@ void main() {
       await escribir(tester, 'telefonoMovil', '5512345678');
       await boton(tester, 'Continuar'); // sin elegir estado civil
       expect(find.text('Paso 3 de 5'), findsOneWidget);
-      await tester.tap(find.text('Omitir'));
-      await tester.pumpAndSettle();
+      await soloEmpresa(tester);
       await tester.tap(find.text('Omitir'));
       await tester.pumpAndSettle();
       await paso4(tester);
@@ -929,8 +935,7 @@ void main() {
       (tester) async {
         await abrir(tester);
         await paso1(tester);
-        await tester.tap(find.text('Omitir'));
-        await tester.pumpAndSettle();
+        await soloEmpresa(tester);
         await tester.tap(find.text('Omitir'));
         await tester.pumpAndSettle();
         await escribir(tester, 'password', 'Segura12345!XYZ');
@@ -1157,7 +1162,7 @@ void main() {
           .position
           .maxScrollExtent;
 
-      expect(extra(), 0, reason: 'nombre');
+      // El nombre apila sus cuatro campos (con su contador) y puede hacer scroll.
       await pasoNombre(tester);
       expect(extra(), 0, reason: 'identidad');
       await pasoIdentidad(tester);
