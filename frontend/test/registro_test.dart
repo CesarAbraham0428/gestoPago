@@ -114,7 +114,7 @@ void main() {
       expect(dar('a b', espacios: false), 'ab');
       expect(aviso, TextoSeguro.avisoSinEspacios);
 
-      // Donde no van números (calle, colonia, municipio, estado, empresa, nombres).
+      // Donde no van números (calle, colonia, municipio, estado, nombres).
       String letras(String t) =>
           TextoSeguro.formato(
                 espacios: true,
@@ -135,7 +135,8 @@ void main() {
         ValidadoresRegistro.textoDomicilio('Avenida de los Héroes'),
         isNull,
       );
-      expect(ValidadoresRegistro.empresa('Acme 2'), isNotNull);
+      expect(ValidadoresRegistro.empresa('Acme 2'), isNull); // la empresa admite cifras
+      expect(ValidadoresRegistro.empresa('Acme-2'), isNotNull);
       expect(ValidadoresRegistro.empresa('Acme SA'), isNull);
 
       // Donde no van letras: teléfonos y código postal.
@@ -203,6 +204,28 @@ void main() {
     test('teléfono y código postal', () {
       expect(ValidadoresRegistro.telefono('5512345678'), isNull);
       expect(ValidadoresRegistro.telefono('551234'), isNotNull);
+      // Números inventados: repetidos, alternados, consecutivos o que empiezan con 0 o 1.
+      for (final absurdo in [
+        '5555555555',
+        '5151515151',
+        '5500000000',
+        '2345678901',
+        '9876543210',
+      ]) {
+        expect(
+          ValidadoresRegistro.telefono(absurdo),
+          contains('no parece real'),
+          reason: absurdo,
+        );
+      }
+      for (final inicio in ['0123456789', '1512345678']) {
+        expect(
+          ValidadoresRegistro.telefono(inicio),
+          contains('0 ni con 1'),
+          reason: inicio,
+        );
+      }
+      expect(ValidadoresRegistro.telefono('5598765432'), isNull);
       expect(ValidadoresRegistro.telefono('', opcional: true), isNull);
       expect(ValidadoresRegistro.telefono(''), isNotNull);
       expect(ValidadoresRegistro.telefonoAlternativo('', '5512345678'), isNull);
@@ -530,6 +553,7 @@ void main() {
 
     Future<void> pasoIdentidad(WidgetTester t) async {
       await elegir(t, 'Estado civil', 'Union libre');
+      await elegir(t, 'nacionalidad', 'Mexicana');
       await escribir(t, 'curp', 'hegg560427mvzrrl04');
       await escribir(t, 'rfc', 'VECJ880326XXX');
       await escribir(t, 'telefonoMovil', '5512345678');
@@ -555,6 +579,7 @@ void main() {
       await escribir(t, 'municipio', 'Cuauhtémoc');
       await escribir(t, 'estado', 'CDMX');
       await escribir(t, 'codigoPostal', '06600');
+      await elegir(t, 'pais', 'México');
       await boton(t, 'Continuar');
     }
 
@@ -605,6 +630,7 @@ void main() {
       expect(d['segundoNombre'], isNull);
       expect(d['curp'], 'HEGG560427MVZRRL04');
       expect(d['sexo'], 'Femenino');
+      expect(d['nacionalidad'], 'Mexicana');
       expect(d['estadoCivil'], 'Union libre');
       expect(d['telefonoAlternativo'], isNull);
       expect(d['rangoIngreso'], r'$10,000 a $19,999');
@@ -646,6 +672,7 @@ void main() {
         await elegir(tester, 'colonia', 'Juárez');
         await escribir(tester, 'calle', 'Reforma');
         await escribir(tester, 'numeroExterior', '10');
+        await elegir(tester, 'pais', 'México');
         await boton(tester, 'Continuar');
         expect(find.text('Acceso a tu cuenta'), findsOneWidget);
         await paso4(tester);
@@ -798,10 +825,73 @@ void main() {
       },
     );
 
+    testWidgets('nacionalidad y país empiezan vacíos y la nacionalidad se exige', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await pasoNombre(tester);
+      String texto(String nombre) =>
+          tester.widget<DropdownButtonFormField<String>>(
+            find.descendant(
+              of: campo(nombre),
+              matching: find.byType(DropdownButtonFormField<String>),
+            ),
+          ).initialValue ??
+          '';
+      expect(texto('nacionalidad'), '');
+      await escribir(tester, 'curp', 'hegg560427mvzrrl04');
+      await escribir(tester, 'rfc', 'VECJ880326XXX');
+      await escribir(tester, 'telefonoMovil', '5512345678');
+      await boton(tester, 'Continuar');
+      expect(find.text('Paso 2 de 5'), findsOneWidget);
+      expect(find.text('Selecciona una opción.'), findsOneWidget);
+      await elegir(tester, 'nacionalidad', 'Mexicana');
+      await boton(tester, 'Continuar');
+      expect(find.text('Paso 3 de 5'), findsOneWidget);
+      // El país tampoco trae valor: omitir el domicilio no lo exige.
+      await boton(tester, 'Continuar');
+      await boton(tester, 'Continuar');
+      expect(find.text('Acceso a tu cuenta'), findsOneWidget);
+      await paso4(tester);
+      await crearCuenta(tester);
+      expect(registro.enviados.single['domicilio'], isNull);
+    });
+
+    testWidgets('cada campo con largo muestra su contador en vivo', (
+      tester,
+    ) async {
+      await abrir(tester);
+      await escribir(tester, 'primerNombre', 'A');
+      await tester.pump();
+      expect(find.text('1/50'), findsOneWidget);
+      await escribir(tester, 'primerNombre', 'Ana');
+      await tester.pump();
+      expect(find.text('3/50'), findsOneWidget);
+      await pasoNombre(tester);
+      await escribir(tester, 'curp', 'hegg5604');
+      await tester.pump();
+      expect(find.text('8/18'), findsOneWidget);
+      await escribir(tester, 'telefonoMovil', '55123');
+      await tester.pump();
+      expect(find.text('5/10'), findsOneWidget);
+    });
+
+    testWidgets('el teléfono absurdo se avisa al escribirlo', (tester) async {
+      await abrir(tester);
+      await pasoNombre(tester);
+      await escribir(tester, 'telefonoMovil', '5555555555');
+      await tester.pump();
+      expect(find.textContaining('no parece real'), findsOneWidget);
+      await escribir(tester, 'telefonoMovil', '5512345678');
+      await tester.pump();
+      expect(find.textContaining('no parece real'), findsNothing);
+    });
+
     testWidgets('el estado civil es opcional', (tester) async {
       await abrir(tester);
       await pasoNombre(tester);
       expect(find.text('Estado civil (opcional)'), findsOneWidget);
+      await elegir(tester, 'nacionalidad', 'Mexicana');
       await escribir(tester, 'curp', 'hegg560427mvzrrl04');
       await escribir(tester, 'rfc', 'VECJ880326XXX');
       await escribir(tester, 'telefonoMovil', '5512345678');
@@ -940,6 +1030,7 @@ void main() {
         await abrir(tester);
         await pasoNombre(tester);
         await elegir(tester, 'Estado civil', 'Union libre');
+        await elegir(tester, 'nacionalidad', 'Mexicana');
         await escribir(tester, 'curp', 'hegg560427mvzrrl04');
         await escribir(tester, 'rfc', 'VECJ880326XXX');
         await escribir(tester, 'telefonoMovil', '5512345678');
@@ -953,17 +1044,17 @@ void main() {
         await boton(tester, 'Continuar');
         expect(find.text('Paso 2 de 5'), findsOneWidget);
 
-        await escribir(tester, 'telefonoAlternativo', '5500000000');
+        await escribir(tester, 'telefonoAlternativo', '5587654321');
         await boton(tester, 'Continuar');
         expect(
           find.text('Este número es el móvil de otra cuenta.'),
           findsOneWidget,
         );
-        expect(registro.consultas.single['telefonoAlternativo'], '5500000000');
+        expect(registro.consultas.single['telefonoAlternativo'], '5587654321');
         expect(find.text('Paso 2 de 5'), findsOneWidget);
 
         registro.repetidosEnServidor = [];
-        await escribir(tester, 'telefonoAlternativo', '5511111111');
+        await escribir(tester, 'telefonoAlternativo', '5521436587');
         await boton(tester, 'Continuar');
         expect(find.text('Paso 3 de 5'), findsOneWidget);
       },
@@ -988,7 +1079,7 @@ void main() {
         });
 
         // Al corregir un dato desaparece su aviso; el otro permanece.
-        await escribir(tester, 'telefonoMovil', '5599999999');
+        await escribir(tester, 'telefonoMovil', '5566778899');
         await tester.pumpAndSettle();
         expect(find.text('Este teléfono ya está registrado.'), findsNothing);
         expect(find.text('Este RFC ya está registrado.'), findsOneWidget);
@@ -1032,6 +1123,7 @@ void main() {
       await abrir(tester);
       await pasoNombre(tester);
       await elegir(tester, 'Estado civil', 'Union libre');
+      await elegir(tester, 'nacionalidad', 'Mexicana');
       await escribir(tester, 'curp', 'hegg560427mvzrrl04');
       await escribir(tester, 'rfc', 'VECJ880326XXX');
       await escribir(tester, 'telefonoMovil', '5512345678');

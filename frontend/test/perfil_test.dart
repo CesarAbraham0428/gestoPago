@@ -547,6 +547,11 @@ void main() {
         await escribir('Código postal', '06000');
         await escribir('Municipio o alcaldía', 'Cuauhtémoc');
         await escribir('Estado', 'CDMX');
+        // El país no trae valor inicial: hay que elegirlo.
+        await tester.tap(find.byKey(const ValueKey('perfil-pais')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('México').last);
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const ValueKey('perfil-ocupacion')));
         await tester.pumpAndSettle();
         await tester.tap(find.text('Contabilidad').last);
@@ -690,6 +695,85 @@ void main() {
         await drenarToasts(tester);
       },
     );
+
+    testWidgets(
+      'perfil: un teléfono alternativo rechazado por el servidor se avisa en su campo',
+      (tester) async {
+        final repo = PerfilFalso()
+          ..errorActualizar = const ApiException(
+            409,
+            'El teléfono alternativo ya es el móvil de otra cuenta',
+          );
+        final c = PerfilController(repo);
+        await montar(
+          tester,
+          PerfilPage(controller: c, catalogos: CatalogosFalso()),
+          tamano: const Size(1000, 2400),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Editar perfil'));
+        await tester.pumpAndSettle();
+        final alt = find.widgetWithText(
+          TextFormField,
+          'Teléfono alternativo (opcional)',
+        );
+        await tester.enterText(alt, '5543217689');
+        await tester.pump();
+        expect(find.text('10/10'), findsOneWidget); // contador en vivo
+        await tester.tap(find.text('Guardar cambios'));
+        await tester.pumpAndSettle();
+        const aviso = 'El teléfono alternativo ya es el móvil de otra cuenta';
+        expect(find.text(aviso), findsOneWidget); // junto al campo, una sola vez
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Guardar cambios'),
+              )
+              .onPressed,
+          isNull,
+        );
+        // Al cambiar el número el aviso se quita y se puede guardar de nuevo.
+        await tester.enterText(alt, '5587654321');
+        await tester.pumpAndSettle();
+        expect(find.text(aviso), findsNothing);
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Guardar cambios'),
+              )
+              .onPressed,
+          isNotNull,
+        );
+      },
+    );
+
+    testWidgets('perfil: el teléfono alternativo absurdo no se puede guardar', (
+      tester,
+    ) async {
+      final c = PerfilController(PerfilFalso());
+      await montar(
+        tester,
+        PerfilPage(controller: c, catalogos: CatalogosFalso()),
+        tamano: const Size(1000, 2400),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Editar perfil'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Teléfono alternativo (opcional)'),
+        '5555555555',
+      );
+      await tester.pump();
+      expect(find.textContaining('no parece real'), findsOneWidget);
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Guardar cambios'),
+            )
+            .onPressed,
+        isNull,
+      );
+    });
 
     testWidgets('perfil: error de carga con reintento', (tester) async {
       final repo = PerfilFalso()

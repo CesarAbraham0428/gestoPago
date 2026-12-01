@@ -41,8 +41,8 @@ class ValidadoresRegistro {
   static String? textoDomicilio(String? v) =>
       requerido(v, min: 3, max: 100, letras: true);
 
-  /// Empresa: solo letras, hasta 50 caracteres.
-  static String? empresa(String? v) => requerido(v, max: 50, letras: true);
+  /// Empresa: letras y números, hasta 50 caracteres (hay razones sociales con cifras).
+  static String? empresa(String? v) => requerido(v, max: 50);
 
   /// Número exterior (obligatorio) o interior ([opcional]): de 1 a 10 caracteres.
   static String? numeroDomicilio(String? v, {bool opcional = false}) {
@@ -79,7 +79,24 @@ class ValidadoresRegistro {
   static String? telefono(String? v, {bool opcional = false}) {
     final t = v?.trim() ?? '';
     if (t.isEmpty) return opcional ? null : _obligatorio;
-    return RegExp(r'^\d{10}$').hasMatch(t) ? null : 'Debe tener 10 dígitos.';
+    if (!RegExp(r'^\d{10}$').hasMatch(t)) return 'Debe tener 10 dígitos.';
+    if (t.startsWith('0') || t.startsWith('1')) {
+      return 'Un teléfono no empieza con 0 ni con 1.';
+    }
+    return _telefonoAbsurdo(t)
+        ? 'Ese número no parece real: no uses dígitos repetidos ni consecutivos.'
+        : null;
+  }
+
+  /// Misma regla que `TelefonoValidator` de la API: menos de 3 dígitos distintos
+  /// (5555555555, 5151515151) o una escalera completa (2345678901, 9876543210).
+  static bool _telefonoAbsurdo(String t) {
+    final d = t.codeUnits;
+    if (d.toSet().length < 3) return true;
+    final paso = (d[1] - d[0] + 10) % 10;
+    return (paso == 1 || paso == 9) &&
+        [for (var i = 1; i < d.length; i++) (d[i] - d[i - 1] + 10) % 10]
+            .every((p) => p == paso);
   }
 
   /// Teléfono alternativo (opcional): 10 dígitos y distinto del [movil] propio.

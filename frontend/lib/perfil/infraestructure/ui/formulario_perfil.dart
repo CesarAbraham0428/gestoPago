@@ -7,6 +7,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/ui/autocompletado_domicilio.dart';
 import '../../../core/ui/aviso_tecleo.dart';
+import '../../../core/ui/contador_longitud.dart';
 import '../../../core/ui/selector_catalogo.dart';
 import '../../../core/ui/widgets_estado.dart';
 import '../../../core/validation/texto_seguro.dart';
@@ -50,6 +51,12 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
   String? _rangoIngreso;
   String? _error;
 
+  /// Rechazo del servidor que corresponde a un campo: se muestra bajo él (como
+  /// los datos repetidos del registro) y desaparece en cuanto se cambia el valor.
+  final _rechazos = <String, ({String valor, String mensaje})>{};
+  final _llaveRechazo = GlobalKey();
+  final _llaveError = GlobalKey();
+
   @override
   void initState() {
     super.initState();
@@ -66,7 +73,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
       'municipio': d?.municipio ?? '',
       'estado': d?.estado ?? '',
       'codigoPostal': d?.codigoPostal ?? '',
-      'pais': d?.pais ?? paisPorOmision,
+      'pais': d?.pais ?? '',
     }.map((k, v) => MapEntry(k, TextEditingController(text: v)));
     _estadoCivil = p.estadoCivil;
     _rangoIngreso = p.rangoIngreso;
@@ -136,7 +143,33 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
     setState(() => _error = null);
     if (!_form.currentState!.validate()) return;
     final error = await widget.alGuardar(_editado());
-    if (mounted && error != null) setState(() => _error = error);
+    if (!mounted || error == null) return;
+    // El servidor solo rechaza un campo concreto por duplicado: el teléfono alternativo.
+    final deCampo = error.toLowerCase().contains('teléfono alternativo');
+    if (deCampo) {
+      _rechazos['telefonoAlternativo'] = (
+        valor: _t('telefonoAlternativo'),
+        mensaje: error,
+      );
+    }
+    setState(() => _error = deCampo ? null : error);
+    if (deCampo) _form.currentState?.validate();
+    // El botón está al final del formulario: se lleva a la vista lo que falló.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final contexto = (deCampo ? _llaveRechazo : _llaveError).currentContext;
+      if (contexto != null && contexto.mounted) {
+        Scrollable.ensureVisible(
+          contexto,
+          alignment: 0.1,
+          duration: const Duration(milliseconds: 250),
+        );
+      }
+    });
+  }
+
+  String? _rechazo(String clave, String? v) {
+    final r = _rechazos[clave];
+    return r != null && r.valor == (v ?? '').trim() ? r.mensaje : null;
   }
 
   /// Campo en su lugar pero inerte: sin foco ni edición. Fondo gris y texto
@@ -171,7 +204,11 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
   /// [_valido], que decide si "Guardar cambios" se habilita.
   late final Map<String, String? Function(String?)> _reglas = {
     'telefonoAlternativo': (v) =>
-        ValidadoresRegistro.telefonoAlternativo(v, widget.perfil.telefonoMovil),
+        ValidadoresRegistro.telefonoAlternativo(
+          v,
+          widget.perfil.telefonoMovil,
+        ) ??
+        _rechazo('telefonoAlternativo', v),
     'empresa': _siHay(ValidadoresRegistro.empresa),
     'calle': _dom(ValidadoresRegistro.textoDomicilio),
     'numeroExterior': _dom(ValidadoresRegistro.numeroDomicilio),
@@ -201,6 +238,8 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
     bool seguro = true,
     bool espacios = false,
     bool letras = false,
+    int min = 1,
+    Key? llave,
   }) {
     final controlador = _c[clave]!;
     // Se vuelve a pintar al escribir: el sombreado desaparece en cuanto el campo tiene datos.
@@ -208,10 +247,17 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
       builder: (avisar) => ListenableBuilder(
         listenable: controlador,
         builder: (context, _) => TextFormField(
+          key: llave,
           controller: controlador,
           decoration: InputDecoration(
             labelText: etiqueta,
             fillColor: controlador.text.isEmpty ? _sinDatos : null,
+            // Longitud en vivo dentro del campo (no resta alto al formulario).
+            suffix: ContadorLongitud(
+              controlador: controlador,
+              max: digitos ?? max,
+              min: min,
+            ),
           ),
           validator: _reglas[clave],
           // Errores en vivo, igual que en el registro.
@@ -259,6 +305,16 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
             style: Theme.of(context).textTheme.bodySmall
                 ?.copyWith(color: AppColors.tintaSuave),
           ),
+          // Arriba, como en el registro; el botón queda al final y sin aviso pegado.
+          if (_error != null) ...[
+            const SizedBox(height: 16),
+            AvisoEstado(
+              key: _llaveError,
+              tono: Tono.rechazo,
+              icono: Icons.error_outline,
+              texto: _error!,
+            ),
+          ],
           const SizedBox(height: 20),
           _Grupo(
             titulo: 'Datos personales',
@@ -297,6 +353,8 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                 'telefonoAlternativo',
                 'Teléfono alternativo (opcional)',
                 digitos: 10,
+                min: 10,
+                llave: _llaveRechazo,
               ),
             ],
           ),
@@ -311,13 +369,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                 habilitado: !widget.guardando,
                 opcional: true,
               ),
-              _campo(
-                'empresa',
-                'Empresa (opcional)',
-                max: 50,
-                espacios: true,
-                letras: true,
-              ),
+              _campo('empresa', 'Empresa (opcional)', max: 50, espacios: true),
               DropdownButtonFormField<String>(
                 key: const ValueKey('perfil-rango-ingreso'),
                 initialValue: _rangoIngreso,
@@ -340,11 +392,12 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
             titulo: 'Domicilio',
             campos: [
               // El código postal va primero: al completarlo se llenan estado y municipio.
-              _campo('codigoPostal', 'Código postal', digitos: 5),
+              _campo('codigoPostal', 'Código postal', digitos: 5, min: 5),
               _campo(
                 'estado',
                 'Estado',
                 max: 100,
+                min: 3,
                 espacios: true,
                 letras: true,
               ),
@@ -352,6 +405,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                 'municipio',
                 'Municipio o alcaldía',
                 max: 100,
+                min: 3,
                 espacios: true,
                 letras: true,
               ),
@@ -369,10 +423,18 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                   'colonia',
                   'Colonia',
                   max: 100,
+                  min: 3,
                   espacios: true,
                   letras: true,
                 ),
-              _campo('calle', 'Calle', max: 100, espacios: true, letras: true),
+              _campo(
+                'calle',
+                'Calle',
+                max: 100,
+                min: 3,
+                espacios: true,
+                letras: true,
+              ),
               _campo(
                 'numeroExterior',
                 'Número exterior',
@@ -395,14 +457,6 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
               ),
             ],
           ),
-          if (_error != null) ...[
-            AvisoEstado(
-              tono: Tono.rechazo,
-              icono: Icons.error_outline,
-              texto: _error!,
-            ),
-            const SizedBox(height: 16),
-          ],
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [

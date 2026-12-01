@@ -8,6 +8,7 @@ import '../../../core/format/formatters.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/ui/autocompletado_domicilio.dart';
 import '../../../core/ui/aviso_tecleo.dart';
+import '../../../core/ui/contador_longitud.dart';
 import '../../../core/ui/marco_acceso.dart';
 import '../../../core/ui/requisito_password.dart';
 import '../../../core/ui/selector_catalogo.dart';
@@ -205,8 +206,6 @@ class _RegistroPageState extends State<RegistroPage> {
     widget.catalogos.obtener().then((c) {
       if (mounted) setState(() => _listas = c);
     }, onError: (_) {});
-    _c['nacionalidad']!.text = nacionalidadPorOmision;
-    _c['pais']!.text = paisPorOmision;
   }
 
   @override
@@ -367,7 +366,7 @@ class _RegistroPageState extends State<RegistroPage> {
     for (final k in campos) {
       _c[k]!.clear();
     }
-    if (_paso == _pasoDomicilio) _c['pais']!.text = paisPorOmision;
+    if (_paso == _pasoDomicilio) _c['pais']!.clear();
     _claves[_paso].currentState?.reset();
     setState(() {
       if (_paso == _pasoEmpresa) _rangoIngreso = null;
@@ -621,6 +620,7 @@ class _RegistroPageState extends State<RegistroPage> {
         validator: (v) => ValidadoresRegistro.nombre(v),
         letras: true,
         max: 50,
+        min: 2,
         capitalizar: TextCapitalization.words,
         hints: [AutofillHints.givenName],
       ),
@@ -630,6 +630,7 @@ class _RegistroPageState extends State<RegistroPage> {
         validator: (v) => ValidadoresRegistro.nombre(v, opcional: true),
         letras: true,
         max: 50,
+        min: 2,
         capitalizar: TextCapitalization.words,
       ),
     ]),
@@ -640,6 +641,7 @@ class _RegistroPageState extends State<RegistroPage> {
         validator: ValidadoresRegistro.nombre,
         letras: true,
         max: 50,
+        min: 2,
         capitalizar: TextCapitalization.words,
         hints: [AutofillHints.familyName],
       ),
@@ -649,6 +651,7 @@ class _RegistroPageState extends State<RegistroPage> {
         validator: ValidadoresRegistro.nombre,
         letras: true,
         max: 50,
+        min: 2,
         capitalizar: TextCapitalization.words,
       ),
     ]),
@@ -688,30 +691,32 @@ class _RegistroPageState extends State<RegistroPage> {
         habilitado: !_enviando,
       ),
     ]),
-    _fila([
-      _campo(
-        'curp',
-        'CURP',
-        validator: ValidadoresRegistro.curp,
-        max: 18,
-        mayusculas: true,
-        unico: true,
-      ),
-      _campo(
-        'rfc',
-        'RFC',
-        validator: ValidadoresRegistro.rfc,
-        max: 13,
-        mayusculas: true,
-        unico: true,
-      ),
-    ]),
+    // Cada uno en su fila: 18 caracteres con su contador no caben en media tarjeta.
+    _campo(
+      'curp',
+      'CURP',
+      validator: ValidadoresRegistro.curp,
+      max: 18,
+      min: 18,
+      mayusculas: true,
+      unico: true,
+    ),
+    _campo(
+      'rfc',
+      'RFC',
+      validator: ValidadoresRegistro.rfc,
+      max: 13,
+      min: 12,
+      mayusculas: true,
+      unico: true,
+    ),
     _fila([
       _campo(
         'telefonoMovil',
         'Teléfono móvil',
         validator: ValidadoresRegistro.telefono,
         max: 10,
+        min: 10,
         teclado: TextInputType.phone,
         soloDigitos: true,
         unico: true,
@@ -723,6 +728,7 @@ class _RegistroPageState extends State<RegistroPage> {
         validator: (v) =>
             ValidadoresRegistro.telefonoAlternativo(v, _t('telefonoMovil')),
         max: 10,
+        min: 10,
         teclado: TextInputType.phone,
         soloDigitos: true,
         unico: true,
@@ -737,7 +743,6 @@ class _RegistroPageState extends State<RegistroPage> {
       validator: ValidadoresRegistro.empresa,
       opcional: true,
       espacios: true,
-      letras: true,
       max: 50,
       capitalizar: TextCapitalization.words,
       hints: [AutofillHints.organizationName],
@@ -774,6 +779,7 @@ class _RegistroPageState extends State<RegistroPage> {
           validator: ValidadoresRegistro.codigoPostal,
           opcional: true,
           max: 5,
+          min: 5,
           teclado: TextInputType.number,
           soloDigitos: true,
           hints: [AutofillHints.postalCode],
@@ -784,6 +790,10 @@ class _RegistroPageState extends State<RegistroPage> {
           etiqueta: 'País',
           opciones: _listas.paises,
           habilitado: !_enviando,
+          // Sin valor inicial; solo se exige si se capturó algo del domicilio.
+          validar: (v) => (v ?? '').isEmpty && _domicilioIncompleto
+              ? 'Selecciona un país.'
+              : null,
         ),
       ],
     ),
@@ -795,6 +805,7 @@ class _RegistroPageState extends State<RegistroPage> {
       espacios: true,
       letras: true,
       max: 100,
+      min: 3,
       capitalizar: TextCapitalization.words,
       hints: [AutofillHints.addressState],
     ),
@@ -806,6 +817,7 @@ class _RegistroPageState extends State<RegistroPage> {
       espacios: true,
       letras: true,
       max: 100,
+      min: 3,
       capitalizar: TextCapitalization.words,
     ),
     // Con el código postal resuelto se elige de la lista (sus nombres pueden llevar números o puntos).
@@ -829,6 +841,7 @@ class _RegistroPageState extends State<RegistroPage> {
         espacios: true,
         letras: true,
         max: 100,
+        min: 3,
         capitalizar: TextCapitalization.words,
       ),
     // La calle va sola: compartir fila con los números dejaba las etiquetas cortadas.
@@ -840,6 +853,7 @@ class _RegistroPageState extends State<RegistroPage> {
       espacios: true,
       letras: true,
       max: 100,
+      min: 3,
       capitalizar: TextCapitalization.words,
       hints: [AutofillHints.streetAddressLine1],
     ),
@@ -870,6 +884,7 @@ class _RegistroPageState extends State<RegistroPage> {
         'Correo electrónico',
         validator: (v) => ValidadoresRegistro.correo(v, soloComunes: true),
         max: 100,
+        contador: false, // el correo se juzga por su forma, no por su largo
         unico: true,
         seguro: false, // lleva @ y puntos; `correo` rechaza símbolos peligrosos
         teclado: TextInputType.emailAddress,
@@ -994,7 +1009,10 @@ class _RegistroPageState extends State<RegistroPage> {
             spacing: 8,
             runSpacing: 6,
             children: [
-              _Pildora(icono: Icons.timer_outlined, texto: 'Vence en 10 minutos'),
+              _Pildora(
+                icono: Icons.timer_outlined,
+                texto: 'Vence en 10 minutos',
+              ),
               _Pildora(
                 icono: Icons.mark_email_unread_outlined,
                 texto: 'Revisa tu spam',
@@ -1067,6 +1085,8 @@ class _RegistroPageState extends State<RegistroPage> {
     String? prefijo,
     IconData? icono,
     bool opcional = false,
+    int min = 1,
+    bool contador = true,
   }) => AvisoTecleo(
     builder: (avisar) => TextFormField(
       key: ValueKey('reg-$nombre'),
@@ -1102,6 +1122,10 @@ class _RegistroPageState extends State<RegistroPage> {
         labelText: etiqueta,
         prefixText: prefijo,
         prefixIcon: icono == null ? null : Icon(icono, color: AppColors.marca),
+        // Longitud en vivo dentro del campo (no resta alto al formulario).
+        suffix: contador
+            ? ContadorLongitud(controlador: _c[nombre]!, max: max, min: min)
+            : null,
       ),
       // Se valida mientras se escribe (sin esperar a "Continuar"); los datos únicos además
       // se revalidan al editarlos para quitar el aviso de "repetido".
@@ -1305,9 +1329,8 @@ class _Pildora extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           texto,
-          style: Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: AppColors.tintaSuave),
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: AppColors.tintaSuave),
         ),
       ],
     ),
