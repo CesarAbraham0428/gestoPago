@@ -142,6 +142,15 @@ class ClientesController extends ChangeNotifier {
     cuenta: numeroCuenta,
   );
 
+  /// Abona [monto] pesos a una cuenta bancaria y recarga para mostrar el saldo
+  /// nuevo. Devuelve null si salió bien o el mensaje de error.
+  Future<String?> depositar(String numeroCuenta, {required int monto}) =>
+      _cambiar(
+        () => _repositorio.depositar(numeroCuenta: numeroCuenta, monto: monto),
+        'No pudimos ingresar el dinero.',
+        cuenta: numeroCuenta,
+      );
+
   Future<String?> _cambiar(
     Future<void> Function() accion,
     String errorPorDefecto, {

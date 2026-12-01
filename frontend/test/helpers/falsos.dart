@@ -292,6 +292,7 @@ class ClientesFalso implements ClientesRepository {
   final List<FiltrosCliente> filtrosPedidos = [];
   final List<({String rfc, bool activo})> cambios = [];
   final List<({String numeroCuenta, bool activa})> cambiosCuentas = [];
+  final List<({String numeroCuenta, int monto})> depositos = [];
 
   @override
   Future<bool> esAdministrador() async {
@@ -323,6 +324,12 @@ class ClientesFalso implements ClientesRepository {
               )
             : c,
     ];
+  }
+
+  @override
+  Future<void> depositar({required String numeroCuenta, required int monto}) async {
+    if (errorCuenta != null) throw errorCuenta!; // ignore: only_throw_errors
+    depositos.add((numeroCuenta: numeroCuenta, monto: monto));
   }
 
   @override

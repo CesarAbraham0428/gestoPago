@@ -16,6 +16,8 @@ import '../../domain/ports/clientes_repository.dart';
 ///   -> 200; 403 si quien pide no es administrador (activar) · 404 no existe
 /// PATCH /cuentas/estado {numeroCuenta,activa}
 ///   -> datos: la cuenta; 404 no existe · 409 si el cliente está inactivo y se quiere activar
+/// POST /cuentas/depositar {numeroCuenta,monto 0.01..100000}
+///   -> datos: la cuenta con el saldo nuevo; 403 si no es administrador · 404 no existe
 class ApiClientesRepository implements ClientesRepository {
   ApiClientesRepository(this._api);
   final ApiClient _api;
@@ -87,6 +89,17 @@ class ApiClientesRepository implements ClientesRepository {
     await _api.patch(
       '/cuentas/estado',
       body: {'numeroCuenta': numeroCuenta, 'activa': activa},
+    );
+  }
+
+  @override
+  Future<void> depositar({
+    required String numeroCuenta,
+    required int monto,
+  }) async {
+    await _api.post(
+      '/cuentas/depositar',
+      body: {'numeroCuenta': numeroCuenta, 'monto': monto},
     );
   }
 
