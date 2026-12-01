@@ -132,7 +132,7 @@ public class PagoServiceImpl implements PagoService {
                     producto.map(Producto::getServicio).orElse(null),
                     pago.getIdProducto(), pago.getIdServicio(), pago.getMonto(), pago.getComisionCliente(),
                     pago.cargo(), pago.getReferencia(), pago.getTelefono(), pago.getIdTx(),
-                    pago.getNumAutorizacion(), pago.getFechaCreacion());
+                    pago.getNumAutorizacion(), producto.map(Producto::getLegend).orElse(null), pago.getFechaCreacion());
         }));
     }
 
