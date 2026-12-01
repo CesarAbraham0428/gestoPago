@@ -40,7 +40,7 @@ Map<String, dynamic> _clienteJson({int id = 7}) => {
   'telefonoAlternativo': null,
   'ocupacion': 'Ingeniera',
   'empresa': 'Acme',
-  'ingresoMensual': 25000.0,
+  'rangoIngreso': r'$20,000 a $39,999',
   'domicilio': {
     'calle': 'Reforma',
     'numeroExterior': '10',
@@ -182,10 +182,6 @@ void main() {
         () => perfilDesdeJson({..._clienteJson(), 'domicilio': 'x'}),
         throwsA(isA<AppException>()),
       );
-      expect(
-        () => perfilDesdeJson({..._clienteJson(), 'ingresoMensual': 'x'}),
-        throwsA(isA<AppException>()),
-      );
     });
 
     test('perfilDesdeJson acepta un cliente sin empleo ni domicilio', () {
@@ -193,12 +189,12 @@ void main() {
         ..._clienteJson(),
         'ocupacion': null,
         'empresa': null,
-        'ingresoMensual': null,
+        'rangoIngreso': null,
         'domicilio': null,
       });
       expect(p.ocupacion, isNull);
       expect(p.empresa, isNull);
-      expect(p.ingresoMensual, isNull);
+      expect(p.rangoIngreso, isNull);
       expect(p.domicilio, isNull);
       expect(p.aMapaEditable()['domicilio'], isNull);
     });
@@ -657,6 +653,44 @@ void main() {
       expect(find.text('Editar perfil'), findsOneWidget);
     });
 
+    testWidgets(
+      'editar: el código postal llena estado y municipio y la colonia se elige',
+      (tester) async {
+        final repo = PerfilFalso();
+        final c = PerfilController(repo);
+        await montar(
+          tester,
+          PerfilPage(
+            controller: c,
+            catalogos: CatalogosFalso(),
+            codigosPostales: CodigoPostalFalso({'06600': centro}),
+          ),
+          tamano: const Size(1000, 2400),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Editar perfil'));
+        await tester.pumpAndSettle();
+
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Código postal'),
+          '06600',
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('perfil-colonia')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Juárez').last);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Guardar cambios'));
+        await tester.pumpAndSettle();
+
+        final dom = repo.cambiosRecibidos.single['domicilio']! as Map;
+        expect(dom['codigoPostal'], '06600');
+        expect(dom['estado'], 'Ciudad de México');
+        expect(dom['colonia'], 'Juárez'); // el municipio no cambió y no viaja
+        await drenarToasts(tester);
+      },
+    );
+
     testWidgets('perfil: error de carga con reintento', (tester) async {
       final repo = PerfilFalso()
         ..errorObtener = const ConexionException('Sin red');
@@ -749,7 +783,7 @@ void main() {
           telefonoMovil: '5512345678',
           ocupacion: 'o',
           empresa: 'e',
-          ingresoMensual: 1,
+          rangoIngreso: rangosIngreso.first,
           domicilio: perfilPrueba().domicilio,
         ),
       );

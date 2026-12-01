@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:frontend/core/catalogos/catalogos.dart';
+import 'package:frontend/core/catalogos/codigo_postal.dart';
 import 'package:flutter/material.dart';
 import 'package:toastification/toastification.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -260,7 +261,7 @@ Perfil perfilPrueba({
   telefonoAlternativo: telefonoAlternativo,
   ocupacion: 'Ingeniera',
   empresa: empresa,
-  ingresoMensual: 25000,
+  rangoIngreso: r'$20,000 a $39,999',
   domicilio: const Domicilio(
     calle: 'Reforma',
     numeroExterior: '10',
@@ -393,3 +394,24 @@ class CatalogosFalso implements CatalogosRepository {
     );
   }
 }
+
+/// Repositorio de prueba: devuelve lo configurado por código y cuenta las consultas.
+class CodigoPostalFalso implements CodigoPostalRepository {
+  CodigoPostalFalso(this.datos);
+  final Map<String, DatosCodigoPostal> datos;
+  final consultas = <String>[];
+  Completer<void>? espera;
+
+  @override
+  Future<DatosCodigoPostal?> consultar(String codigoPostal) async {
+    consultas.add(codigoPostal);
+    await espera?.future;
+    return datos[codigoPostal];
+  }
+}
+
+const centro = DatosCodigoPostal(
+  estado: 'Ciudad de México',
+  municipio: 'Cuauhtémoc',
+  colonias: ['Centro', 'Juárez'],
+);

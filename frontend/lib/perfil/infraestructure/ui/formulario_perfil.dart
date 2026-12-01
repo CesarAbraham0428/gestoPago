@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/catalogos/catalogos.dart';
+import '../../../core/catalogos/codigo_postal.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/ui/autocompletado_domicilio.dart';
 import '../../../core/ui/aviso_tecleo.dart';
 import '../../../core/ui/selector_catalogo.dart';
 import '../../../core/ui/widgets_estado.dart';
@@ -21,6 +23,7 @@ class FormularioPerfil extends StatefulWidget {
     super.key,
     required this.perfil,
     required this.catalogos,
+    this.codigosPostales = const SinCodigosPostales(),
     required this.guardando,
     required this.alGuardar,
     required this.alCancelar,
@@ -28,6 +31,9 @@ class FormularioPerfil extends StatefulWidget {
 
   final Perfil perfil;
   final Catalogos catalogos;
+
+  /// Con el código postal completo se llenan estado y municipio y se ofrecen las colonias.
+  final CodigoPostalRepository codigosPostales;
   final bool guardando;
   final Future<String?> Function(Map<String, Object?> editado) alGuardar;
   final VoidCallback alCancelar;
@@ -39,7 +45,9 @@ class FormularioPerfil extends StatefulWidget {
 class _FormularioPerfilState extends State<FormularioPerfil> {
   final _form = GlobalKey<FormState>();
   late final Map<String, TextEditingController> _c;
+  late final AutocompletadoDomicilio _auto;
   String? _estadoCivil;
+  String? _rangoIngreso;
   String? _error;
 
   @override
@@ -51,7 +59,6 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
       'telefonoAlternativo': p.telefonoAlternativo ?? '',
       'ocupacion': p.ocupacion ?? '',
       'empresa': p.empresa ?? '',
-      'ingresoMensual': p.ingresoMensual?.toStringAsFixed(2) ?? '',
       'calle': d?.calle ?? '',
       'numeroExterior': d?.numeroExterior ?? '',
       'numeroInterior': d?.numeroInterior ?? '',
@@ -62,10 +69,22 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
       'pais': d?.pais ?? paisPorOmision,
     }.map((k, v) => MapEntry(k, TextEditingController(text: v)));
     _estadoCivil = p.estadoCivil;
+    _rangoIngreso = p.rangoIngreso;
+    _auto =
+        AutocompletadoDomicilio(
+          repo: widget.codigosPostales,
+          codigoPostal: _c['codigoPostal']!,
+          estado: _c['estado']!,
+          municipio: _c['municipio']!,
+          colonia: _c['colonia']!,
+        )..addListener(
+          () => setState(() {}),
+        ); // las colonias cambian el campo de colonia
   }
 
   @override
   void dispose() {
+    _auto.dispose();
     for (final c in _c.values) {
       c.dispose();
     }
@@ -83,9 +102,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
     // Empleo y domicilio son opcionales: vacíos viajan como null.
     'ocupacion': _opcional('ocupacion'),
     'empresa': _opcional('empresa'),
-    'ingresoMensual': _opcional('ingresoMensual') == null
-        ? null
-        : parseMonto(_t('ingresoMensual')),
+    'rangoIngreso': _rangoIngreso,
     'domicilio': _domicilioOmitido
         ? null
         : {
@@ -153,17 +170,19 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
   /// Regla de cada campo editable; la usan tanto los mensajes en vivo como
   /// [_valido], que decide si "Guardar cambios" se habilita.
   late final Map<String, String? Function(String?)> _reglas = {
-    'telefonoAlternativo': (v) => ValidadoresRegistro.telefonoAlternativo(
-      v,
-      widget.perfil.telefonoMovil,
-    ),
+    'telefonoAlternativo': (v) =>
+        ValidadoresRegistro.telefonoAlternativo(v, widget.perfil.telefonoMovil),
     'empresa': _siHay(ValidadoresRegistro.empresa),
-    'ingresoMensual': (v) => ValidadoresRegistro.ingreso(v, opcional: true),
     'calle': _dom(ValidadoresRegistro.textoDomicilio),
     'numeroExterior': _dom(ValidadoresRegistro.numeroDomicilio),
     'numeroInterior': (v) =>
         ValidadoresRegistro.numeroDomicilio(v, opcional: true),
-    'colonia': _dom(ValidadoresRegistro.textoDomicilio),
+    // Con el código postal resuelto se elige de una lista: sus nombres pueden llevar números o puntos.
+    'colonia': (v) => _auto.colonias.isNotEmpty
+        ? _dom(
+            (v) => (v ?? '').trim().isEmpty ? 'Selecciona una colonia.' : null,
+          )(v)
+        : _dom(ValidadoresRegistro.textoDomicilio)(v),
     'codigoPostal': _dom(ValidadoresRegistro.codigoPostal),
     'municipio': _dom(ValidadoresRegistro.textoDomicilio),
     'estado': _dom(ValidadoresRegistro.textoDomicilio),
@@ -182,7 +201,6 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
     bool seguro = true,
     bool espacios = false,
     bool letras = false,
-    bool monto = false,
   }) {
     final controlador = _c[clave]!;
     // Se vuelve a pintar al escribir: el sombreado desaparece en cuanto el campo tiene datos.
@@ -201,9 +219,7 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
           keyboardType: digitos != null ? TextInputType.number : teclado,
           // Lo que se descarta al teclear se explica bajo el campo (AvisoTecleo).
           inputFormatters: [
-            if (monto)
-              TextoSeguro.monto(max: max, alRechazar: avisar)
-            else if (digitos != null)
+            if (digitos != null)
               TextoSeguro.soloNumeros(max: digitos, alRechazar: avisar)
             else if (seguro)
               TextoSeguro.formato(
@@ -302,26 +318,61 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                 espacios: true,
                 letras: true,
               ),
-              _campo(
-                'ingresoMensual',
-                'Ingreso mensual (opcional)',
-                teclado: const TextInputType.numberWithOptions(decimal: true),
-                max: 17,
-                monto: true,
-                seguro: false, // lleva punto decimal; `ingreso` rechaza todo lo no numérico
+              DropdownButtonFormField<String>(
+                key: const ValueKey('perfil-rango-ingreso'),
+                initialValue: _rangoIngreso,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'Ingreso mensual (opcional)',
+                  fillColor: _rangoIngreso == null ? _sinDatos : null,
+                ),
+                items: [
+                  for (final r in rangosIngreso)
+                    DropdownMenuItem(value: r, child: Text(r)),
+                ],
+                onChanged: widget.guardando
+                    ? null
+                    : (v) => setState(() => _rangoIngreso = v),
               ),
             ],
           ),
           _Grupo(
             titulo: 'Domicilio',
             campos: [
+              // El código postal va primero: al completarlo se llenan estado y municipio.
+              _campo('codigoPostal', 'Código postal', digitos: 5),
               _campo(
-                'calle',
-                'Calle',
+                'estado',
+                'Estado',
                 max: 100,
                 espacios: true,
                 letras: true,
               ),
+              _campo(
+                'municipio',
+                'Municipio o alcaldía',
+                max: 100,
+                espacios: true,
+                letras: true,
+              ),
+              if (_auto.colonias.isNotEmpty)
+                SelectorCatalogo(
+                  key: const ValueKey('perfil-colonia'),
+                  controlador: _c['colonia']!,
+                  etiqueta: 'Colonia',
+                  opciones: _auto.colonias,
+                  habilitado: !widget.guardando,
+                  validar: _reglas['colonia'],
+                )
+              else
+                _campo(
+                  'colonia',
+                  'Colonia',
+                  max: 100,
+                  espacios: true,
+                  letras: true,
+                ),
+              _campo('calle', 'Calle', max: 100, espacios: true, letras: true),
               _campo(
                 'numeroExterior',
                 'Número exterior',
@@ -333,28 +384,6 @@ class _FormularioPerfilState extends State<FormularioPerfil> {
                 'Número interior (opcional)',
                 max: 10,
                 espacios: true,
-              ),
-              _campo(
-                'colonia',
-                'Colonia',
-                max: 100,
-                espacios: true,
-                letras: true,
-              ),
-              _campo('codigoPostal', 'Código postal', digitos: 5),
-              _campo(
-                'municipio',
-                'Municipio o alcaldía',
-                max: 100,
-                espacios: true,
-                letras: true,
-              ),
-              _campo(
-                'estado',
-                'Estado',
-                max: 100,
-                espacios: true,
-                letras: true,
               ),
               SelectorCatalogo(
                 key: const ValueKey('perfil-pais'),

@@ -87,10 +87,7 @@ Perfil perfilDesdeJson(Map<String, dynamic> j) {
 
   final dom = j['domicilio'];
   final fecha = DateTime.tryParse(j['fechaNacimiento']?.toString() ?? '');
-  final ingreso = j['ingresoMensual'];
-  if (fecha == null ||
-      (dom != null && dom is! Map<String, dynamic>) ||
-      (ingreso != null && ingreso is! num)) {
+  if (fecha == null || (dom != null && dom is! Map<String, dynamic>)) {
     throw ApiPerfilRepository._invalida();
   }
   final cuentas = j['cuentas'];
@@ -110,7 +107,7 @@ Perfil perfilDesdeJson(Map<String, dynamic> j) {
     telefonoAlternativo: opcional(j, 'telefonoAlternativo'),
     ocupacion: opcional(j, 'ocupacion'),
     empresa: opcional(j, 'empresa'),
-    ingresoMensual: (ingreso as num?)?.toDouble(),
+    rangoIngreso: opcional(j, 'rangoIngreso'),
     domicilio: dom is Map<String, dynamic>
         ? Domicilio(
             calle: texto(dom, 'calle'),

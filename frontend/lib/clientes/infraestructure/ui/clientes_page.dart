@@ -801,9 +801,7 @@ class _DetalleState extends State<_Detalle> {
                   filas: {
                     'Ocupación': p.ocupacion,
                     'Empresa': p.empresa,
-                    'Ingreso mensual': p.ingresoMensual == null
-                        ? null
-                        : formatoMoneda(p.ingresoMensual!),
+                    'Ingreso mensual': p.rangoIngreso,
                   },
                 ),
                 _Seccion(

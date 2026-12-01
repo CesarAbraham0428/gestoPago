@@ -13,7 +13,9 @@ import '../authentication/infraestructure/adapters/almacen_sesion_seguro.dart';
 import '../authentication/infraestructure/adapters/api_autenticacion_gateway.dart';
 import '../authentication/infraestructure/adapters/api_registro_gateway.dart';
 import '../core/catalogos/api_catalogos_repository.dart';
+import '../core/catalogos/api_codigo_postal_repository.dart';
 import '../core/catalogos/catalogos.dart';
+import '../core/catalogos/codigo_postal.dart';
 import '../clientes/application/clientes_controller.dart';
 import '../clientes/domain/ports/clientes_repository.dart';
 import '../clientes/infraestructure/adapters/api_clientes_repository.dart';
@@ -44,6 +46,7 @@ class Dependencias {
     required this.sesion,
     required this.registro,
     required this.catalogos,
+    required this.codigosPostales,
     required this.catalogo,
     required this.historial,
     required this.cuentas,
@@ -57,6 +60,7 @@ class Dependencias {
   final SesionController sesion;
   final RegistroGateway registro;
   final CatalogosRepository catalogos;
+  final CodigoPostalRepository codigosPostales;
   final CatalogoController catalogo;
   final HistorialController historial;
   final CuentasRepository cuentas;
@@ -73,6 +77,7 @@ class Dependencias {
     AutenticacionGateway? autenticacion,
     RegistroGateway? registroGateway,
     CatalogosRepository? catalogosRepositorio,
+    CodigoPostalRepository? codigosPostalesRepositorio,
     AlmacenSesion? almacenSesion,
     CatalogoRepository? catalogoRepositorio,
     PagosRepository? pagosRepositorio,
@@ -139,6 +144,8 @@ class Dependencias {
       sesion: sesion,
       registro: registroGateway ?? ApiRegistroGateway(api),
       catalogos: catalogosRepositorio ?? ApiCatalogosRepository(api),
+      codigosPostales:
+          codigosPostalesRepositorio ?? ApiCodigoPostalRepository(api),
       catalogo: catalogo,
       historial: historial,
       cuentas: cuentasRepositorio ?? ApiCuentasRepository(api),
