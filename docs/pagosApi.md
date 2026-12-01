@@ -135,6 +135,7 @@ Usa los mismos datos que devuelve `sendTx`, sin folio propio:
 ```json
 {
   "estado": "APROBADO",
+  "upc": "A1B2C3D4E5F6G7H",
   "idTx": 291437188,
   "numAutorizacion": "100024988",
   "monto": 10.00,
@@ -150,6 +151,7 @@ Usa los mismos datos que devuelve `sendTx`, sin folio propio:
 | Campo | Origen |
 |---|---|
 | `idTx`, `numAutorizacion`, `fecha`, `pin`, `legend` | `ID_TX`, `NUM_AUTORIZACION`, `FECHA`, `PIN`, `legend` de GestoPago. `pin`/`legend` solo en artículos canjeables (el `pin` puede ser una URL). |
+| `upc` | Referencia única del pago; con ella se consulta después (`POST /pagos/consulta`). |
 | `monto`, `referencia` | Los del pago (`referencia` solo en pago de servicios). |
 | `comision` | Comisión cobrada al cliente (`precio` del catálogo en pago de servicios; 0 en recargas). El cargo total fue `monto + comision`. |
 | `saldoDisponible` | Saldo de la **cuenta del cliente** después del cargo. No es el `SALDO` de GestoPago, que es el del distribuidor. |
@@ -312,3 +314,7 @@ Saldo cuenta:   S ──reservar──► S − cargo ──┬─ 01 ───�
 | `gestopago.pagos.conciliacion-ms` | `60000` | Intervalo del scheduler. |
 | `GESTOPAGO_PAGOS_READ_TIMEOUT_MS` | `70000` | Timeout de lectura de `sendTx`/`confirmTx`. |
 | `GESTOPAGO_PAGOS_CONNECT_TIMEOUT_MS` | `5000` | Timeout de conexión. |
+
+### Comprobante por correo (PDF)
+
+Cuando un pago queda `APROBADO` o `RECHAZADO` (también si lo resuelve la conciliación con `confirmTx`), la API envía al correo del usuario, con Brevo, un PDF con el mismo diseño que el recibo de la app: resultado, total, destino, importe, comisión, cuenta, saldo, **Referencia (UPC)**, transacción, **autorización** y la **leyenda** del producto del catálogo. Los pagos en proceso no generan comprobante. El envío es asíncrono y sin reintentos: si falla solo se registra en el log y el pago no se ve afectado. El historial (`POST /pagos/historial`) incluye la `leyenda` del producto.

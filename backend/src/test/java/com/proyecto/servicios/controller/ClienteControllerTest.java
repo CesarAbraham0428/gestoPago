@@ -25,7 +25,7 @@ class ClienteControllerTest {
     @BeforeEach
     void preparar() {
         service = mock(ClienteService.class);
-        mvc = MockMvcBuilders.standaloneSetup(new ClienteController(service, mock(com.proyecto.servicios.service.LimiteAutenticacionService.class)))
+        mvc = MockMvcBuilders.standaloneSetup(new ClienteController(service, mock(com.proyecto.servicios.service.LimiteAutenticacionService.class), mock(com.proyecto.servicios.service.VerificacionCorreoService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
     }
 
@@ -83,7 +83,7 @@ class ClienteControllerTest {
                  "rfc":"PERA900101AB1","sexo":"Femenino","nacionalidad":"Mexicana","estadoCivil":"Soltero",
                  "correoElectronico":"ana@example.com","telefonoMovil":"5512345678",
                  "telefonoAlternativo":"5587654321","ocupacion":"Ingeniería","empresa":"Empresa",
-                 "ingresoMensual":12000.50,"rol":"Cliente","activo":true,
+                 "rangoIngreso":"$10,000 a $19,999","rol":"Cliente","activo":true,
                  "fechaCreacion":"2026-10-01T12:00:00Z","fechaActualizacion":"2026-10-02T12:00:00Z",
                  "domicilio":{"id":8,"calle":"Reforma","numeroExterior":"10","colonia":"Centro",
                      "municipio":"Cuauhtemoc","estado":"CDMX","codigoPostal":"06000","pais":"México"},
@@ -108,7 +108,7 @@ class ClienteControllerTest {
                 .andExpect(jsonPath("datos.datos[0].telefonoAlternativo").value("5587654321"))
                 .andExpect(jsonPath("datos.datos[0].ocupacion").value("Ingeniería"))
                 .andExpect(jsonPath("datos.datos[0].empresa").value("Empresa"))
-                .andExpect(jsonPath("datos.datos[0].ingresoMensual").value(12000.50))
+                .andExpect(jsonPath("datos.datos[0].rangoIngreso").value("$10,000 a $19,999"))
                 .andExpect(jsonPath("datos.datos[0].fechaCreacion").isNotEmpty())
                 .andExpect(jsonPath("datos.datos[0].fechaActualizacion").isNotEmpty())
                 .andExpect(jsonPath("datos.datos[0].domicilio.calle").value("Reforma"))

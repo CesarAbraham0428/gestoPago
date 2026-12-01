@@ -11,6 +11,7 @@ import com.proyecto.servicios.models.response.ListaGenericResponse;
 import com.proyecto.servicios.models.response.GenericResponse;
 import com.proyecto.servicios.service.ClienteService;
 import com.proyecto.servicios.service.LimiteAutenticacionService;
+import com.proyecto.servicios.service.VerificacionCorreoService;
 import com.proyecto.servicios.utils.DireccionCliente;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -21,6 +22,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,18 +32,25 @@ import org.springframework.web.bind.annotation.RestController;
 public class ClienteController {
     private final ClienteService service;
     private final LimiteAutenticacionService limite;
+    private final VerificacionCorreoService correos;
 
-    public ClienteController(ClienteService service, LimiteAutenticacionService limite) {
+    public ClienteController(ClienteService service, LimiteAutenticacionService limite,
+            VerificacionCorreoService correos) {
         this.service = service;
         this.limite = limite;
+        this.correos = correos;
     }
 
+    /** Exige el token que se obtiene al verificar el correo (cabecera X-Verificacion-Correo). */
     @PostMapping
     public ResponseEntity<GenericResponse<ClienteResponse>> registrar(@Valid @RequestBody ClienteRequest request,
+            @RequestHeader(value = VerificacionCorreoService.CABECERA_TOKEN, required = false) String tokenCorreo,
             HttpServletRequest http) {
         limite.verificarRegistro(DireccionCliente.de(http));
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(GenericResponse.exito("Cliente registrado", service.registrar(request)));
+        correos.exigirVerificado(request.correoElectronico(), tokenCorreo);
+        ClienteResponse cliente = service.registrar(request);
+        correos.consumir(request.correoElectronico());
+        return ResponseEntity.status(HttpStatus.CREATED).body(GenericResponse.exito("Cliente registrado", cliente));
     }
 
     /** Pública: permite avisar de un dato repetido en el paso del formulario donde se captura. */

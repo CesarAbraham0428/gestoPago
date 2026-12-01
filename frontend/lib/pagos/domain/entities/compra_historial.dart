@@ -15,6 +15,7 @@ class CompraHistorial {
     this.telefono,
     this.idTx,
     this.numAutorizacion,
+    this.leyenda,
     this.estado = 'APROBADO',
   });
 
@@ -31,6 +32,9 @@ class CompraHistorial {
   final String? telefono;
   final int? idTx;
   final String? numAutorizacion;
+
+  /// Leyenda del producto en el catálogo (vigencia, condiciones de uso).
+  final String? leyenda;
 
   /// PENDIENTE, EN_REVISION, APROBADO o RECHAZADO.
   final String estado;

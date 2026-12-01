@@ -16,7 +16,7 @@ class RespuestaPrivacidadTest {
         cliente.setId(1);
         cliente.setEmpresa("Empresa privada");
         cliente.setOcupacion("Ingeniería");
-        cliente.setIngresoMensual(new BigDecimal("12000.00"));
+        cliente.setRangoIngreso(RangoIngreso.De_10mil_a_20mil);
         Cuenta cuenta = new Cuenta();
         cuenta.setId(2); cuenta.setCliente(cliente); cuenta.setNumeroCuenta("000000000000000001");
         cuenta.setSaldo(new BigDecimal("999.00"));
@@ -25,7 +25,7 @@ class RespuestaPrivacidadTest {
             assertFalse(json.has(campo), campo);
         }
         assertEquals(999.0, json.get("cuentas").get(0).get("saldo").asDouble());
-        assertEquals(12000.0, json.get("ingresoMensual").asDouble());
+        assertEquals("$10,000 a $19,999", json.get("rangoIngreso").asText());
         assertEquals("Empresa privada", json.get("empresa").asText());
         assertFalse(json.get("usuario").has("passwordHash"));
         assertEquals("000000000000000001", json.get("cuentas").get(0).get("numeroCuenta").asText());

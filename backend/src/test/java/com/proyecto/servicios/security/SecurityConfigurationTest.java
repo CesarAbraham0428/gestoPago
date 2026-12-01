@@ -186,6 +186,8 @@ class SecurityConfigurationTest {
     @Test
     void soloLosTresPostPublicosSonRutasPublicas() {
         assertTrue(SecurityConfiguration.esRutaPublica("POST", "/clientes"));
+        assertTrue(SecurityConfiguration.esRutaPublica("POST", "/clientes/correo/codigo"));
+        assertTrue(SecurityConfiguration.esRutaPublica("POST", "/clientes/correo/verificar"));
         assertEquals(false, SecurityConfiguration.esRutaPublica("GET", "/clientes"));
         assertEquals(false, SecurityConfiguration.esRutaPublica("POST", "/cuentas"));
     }

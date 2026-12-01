@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/catalogos/catalogos.dart';
+import '../../../core/catalogos/codigo_postal.dart';
 import '../../../core/format/formatters.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/ui/notificaciones.dart';
@@ -84,10 +85,12 @@ class PerfilPage extends StatefulWidget {
     super.key,
     required this.controller,
     required this.catalogos,
+    this.codigosPostales = const SinCodigosPostales(),
     this.alCambiarPassword,
   });
   final PerfilController controller;
   final CatalogosRepository catalogos;
+  final CodigoPostalRepository codigosPostales;
 
   /// Se invoca tras cambiar la contraseña: el servidor cierra la sesión.
   final Future<void> Function()? alCambiarPassword;
@@ -132,6 +135,7 @@ class _PerfilPageState extends State<PerfilPage> {
               FormularioPerfil(
                 perfil: p,
                 catalogos: _listas,
+                codigosPostales: widget.codigosPostales,
                 guardando: widget.controller.guardando,
                 alCancelar: () => setState(() => _editando = false),
                 alGuardar: (editado) async {
@@ -212,9 +216,7 @@ class _PerfilPageState extends State<PerfilPage> {
               datos: {
                 'Ocupación': p.ocupacion,
                 'Empresa': p.empresa,
-                'Ingreso mensual': p.ingresoMensual == null
-                    ? null
-                    : formatoMoneda(p.ingresoMensual!),
+                'Ingreso mensual': p.rangoIngreso,
               },
             ),
             _Seccion(

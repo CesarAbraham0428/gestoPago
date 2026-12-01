@@ -230,7 +230,7 @@ void main() {
           telefonoAlternativo: base.telefonoAlternativo,
           ocupacion: base.ocupacion,
           empresa: base.empresa,
-          ingresoMensual: base.ingresoMensual,
+          rangoIngreso: base.rangoIngreso,
           domicilio: base.domicilio,
           cuentas: conCuentas ? base.cuentas : const [],
         ),

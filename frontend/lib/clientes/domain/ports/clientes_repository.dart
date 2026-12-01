@@ -19,4 +19,7 @@ abstract interface class ClientesRepository {
     required String numeroCuenta,
     required bool activa,
   });
+
+  /// Abona [monto] pesos al saldo de la cuenta bancaria (solo administradores).
+  Future<void> depositar({required String numeroCuenta, required int monto});
 }

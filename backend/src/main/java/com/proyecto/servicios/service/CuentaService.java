@@ -13,6 +13,7 @@ import com.proyecto.servicios.service.exception.CuentaNoEncontradaException;
 import com.proyecto.servicios.service.exception.NegocioException;
 import com.proyecto.servicios.service.exception.ValidacionException;
 import jakarta.persistence.EntityManager;
+import java.math.BigDecimal;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -68,6 +69,17 @@ public class CuentaService {
                     "No puedes activar una cuenta de un cliente inactivo");
         }
         cuenta.setEstaActiva(activa);
+        em.flush();
+        em.refresh(cuenta);
+        return ClienteMapper.cuenta(cuenta);
+    }
+
+    /** Solo un administrador abona; el bloqueo de la fila evita perder abonos concurrentes. */
+    @Transactional
+    public CuentaResponse depositar(String numeroCuenta, BigDecimal monto, Integer usuarioAutenticadoId) {
+        autorizacion.exigirAdministrador(usuarioAutenticadoId);
+        Cuenta cuenta = cuentas.bloquearPorNumero(numeroCuenta).orElseThrow(CuentaNoEncontradaException::new);
+        cuenta.setSaldo(cuenta.getSaldo().add(monto));
         em.flush();
         em.refresh(cuenta);
         return ClienteMapper.cuenta(cuenta);

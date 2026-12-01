@@ -12,6 +12,7 @@ import '../../../core/ui/widgets_estado.dart';
 import '../../application/clientes_controller.dart';
 import '../../domain/entities/cliente_admin.dart';
 import '../../domain/entities/filtros_cliente.dart';
+import 'dialogo_deposito.dart';
 import 'dialogo_filtros_cliente.dart';
 import 'dialogo_estado.dart';
 
@@ -801,9 +802,7 @@ class _DetalleState extends State<_Detalle> {
                   filas: {
                     'Ocupación': p.ocupacion,
                     'Empresa': p.empresa,
-                    'Ingreso mensual': p.ingresoMensual == null
-                        ? null
-                        : formatoMoneda(p.ingresoMensual!),
+                    'Ingreso mensual': p.rangoIngreso,
                   },
                 ),
                 _Seccion(
@@ -1330,13 +1329,23 @@ class _CuentaBancaria extends StatelessWidget {
             },
           ),
           const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerRight,
-            child: _BotonCuenta(
-              controller: controller,
-              cliente: cliente,
-              cuenta: cuenta,
-            ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 10,
+            children: [
+              _BotonDeposito(
+                controller: controller,
+                cliente: cliente,
+                cuenta: cuenta,
+              ),
+              _BotonCuenta(
+                controller: controller,
+                cliente: cliente,
+                cuenta: cuenta,
+              ),
+            ],
           ),
         ],
       ),
@@ -1387,6 +1396,62 @@ class _PildoraCuenta extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Abre el modal para ingresar dinero a la cuenta. Igual que la activación, no
+/// se ofrece con el cliente inactivo.
+class _BotonDeposito extends StatelessWidget {
+  const _BotonDeposito({
+    required this.controller,
+    required this.cliente,
+    required this.cuenta,
+  });
+  final ClientesController controller;
+  final ClienteAdmin cliente;
+  final Cuenta cuenta;
+
+  @override
+  Widget build(BuildContext context) {
+    final ocupado =
+        controller.cambiandoId != null || controller.cambiandoCuenta != null;
+    return FilledButton.icon(
+      key: ValueKey('deposito-${cuenta.numeroCuenta}'),
+      style: FilledButton.styleFrom(
+        backgroundColor: AppColors.marca,
+        shape: const StadiumBorder(),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      ),
+      onPressed: !cliente.activo || ocupado
+          ? null
+          : () => _ingresarDinero(context, controller, cuenta),
+      icon: const Icon(Icons.add_card_outlined, size: 18),
+      label: const Text('Ingresar dinero'),
+    );
+  }
+}
+
+/// Pide el monto en el modal y lo abona; el resultado sale como aviso.
+Future<void> _ingresarDinero(
+  BuildContext context,
+  ClientesController controller,
+  Cuenta cuenta,
+) async {
+  final enmascarada = cuentaEnmascarada(cuenta.numeroCuenta);
+  final monto = await pedirMontoDeposito(
+    context,
+    cuentaEnmascarada: enmascarada,
+  );
+  if (monto == null) return;
+  final error = await controller.depositar(cuenta.numeroCuenta, monto: monto);
+  if (error == null) {
+    Notificaciones.exito(
+      'Dinero ingresado',
+      detalle: '${formatoMoneda(monto)} a la cuenta $enmascarada',
+      icono: Icons.account_balance_wallet_outlined,
+    );
+  } else {
+    Notificaciones.error('No pudimos ingresar el dinero', detalle: error);
   }
 }
 

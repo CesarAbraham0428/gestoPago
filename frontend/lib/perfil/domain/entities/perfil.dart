@@ -8,6 +8,16 @@ const estadosCiviles = [
   'Viudo',
   'Union libre',
 ];
+
+/// Rangos de ingreso mensual (pesos) que acepta la API, de menor a mayor.
+const rangosIngreso = [
+  r'Menos de $5,000',
+  r'$5,000 a $9,999',
+  r'$10,000 a $19,999',
+  r'$20,000 a $39,999',
+  r'$40,000 a $79,999',
+  r'$80,000 o más',
+];
 const sexos = ['Masculino', 'Femenino'];
 
 class Domicilio {
@@ -69,7 +79,7 @@ class Perfil {
     this.telefonoAlternativo,
     this.ocupacion,
     this.empresa,
-    this.ingresoMensual,
+    this.rangoIngreso,
     this.domicilio,
     this.cuentas = const [],
   });
@@ -90,7 +100,7 @@ class Perfil {
   // Empleo y domicilio son opcionales en el registro: se capturan después en "Editar perfil".
   final String? ocupacion;
   final String? empresa;
-  final double? ingresoMensual;
+  final String? rangoIngreso;
   final Domicilio? domicilio;
   final List<Cuenta> cuentas;
 
@@ -116,7 +126,7 @@ class Perfil {
     'telefonoAlternativo': telefonoAlternativo,
     'ocupacion': ocupacion,
     'empresa': empresa,
-    'ingresoMensual': ingresoMensual,
+    'rangoIngreso': rangoIngreso,
     'domicilio': domicilio?.aMapa(),
   };
 }

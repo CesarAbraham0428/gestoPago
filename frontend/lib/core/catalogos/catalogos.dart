@@ -12,10 +12,6 @@ class Catalogos {
   final List<String> ocupaciones;
 }
 
-/// Valores que el formulario propone antes de que el usuario elija.
-const paisPorOmision = 'México';
-const nacionalidadPorOmision = 'Mexicana';
-
 abstract interface class CatalogosRepository {
   Future<Catalogos> obtener();
 }

@@ -76,9 +76,10 @@ class DatosRecibo {
       cuenta: cuentaEnmascarada(s.numeroCuenta),
       idTx: c.idTx,
       numAutorizacion: c.numAutorizacion,
+      referenciaOperacion: c.upc,
       saldoDisponible: c.saldoDisponible,
       codigoCanje: c.codigoCanje,
-      leyenda: c.leyenda,
+      leyenda: c.leyenda ?? s.producto.leyenda,
     );
   }
 
@@ -100,6 +101,7 @@ class DatosRecibo {
       idTx: h.idTx,
       numAutorizacion: h.numAutorizacion,
       referenciaOperacion: h.upc,
+      leyenda: h.leyenda,
       estado: h.estado,
     );
   }
@@ -211,23 +213,24 @@ class Recibo extends StatelessWidget {
             children: [
               if (datos.referenciaOperacion != null)
                 _FilaCopiable(
-                  etiqueta: 'Referencia',
+                  etiqueta: 'Referencia (UPC)',
                   valor: datos.referenciaOperacion!,
                 ),
               if (datos.idTx != null)
                 FilaDato(etiqueta: 'Transacción', valor: '${datos.idTx}'),
-              if (datos.numAutorizacion != null)
-                FilaDato(
-                  etiqueta: 'Autorización',
-                  valor: datos.numAutorizacion!,
-                ),
+              // Solo un pago aprobado tiene autorización: en los demás se muestra "—".
+              FilaDato(
+                etiqueta: 'N° autorización',
+                valor: datos.numAutorizacion ?? '—',
+              ),
+              if (datos.leyenda != null && datos.leyenda!.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                _Leyenda(texto: datos.leyenda!),
+              ],
               if (datos.codigoCanje != null &&
                   datos.codigoCanje!.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                _CodigoCanje(
-                  codigo: datos.codigoCanje!,
-                  leyenda: datos.leyenda,
-                ),
+                _CodigoCanje(codigo: datos.codigoCanje!),
               ],
             ],
           ),
@@ -432,10 +435,54 @@ class _FilaCopiable extends StatelessWidget {
   }
 }
 
+/// Leyenda del producto como un párrafo, en un recuadro verde apenas perceptible
+/// con la misma forma que el aviso del motivo.
+class _Leyenda extends StatelessWidget {
+  const _Leyenda({required this.texto});
+  final String texto;
+
+  @override
+  Widget build(BuildContext context) {
+    final tema = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFEEF5F1),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.info_outline, size: 16, color: AppColors.marca),
+              const SizedBox(width: 6),
+              Text(
+                'Leyenda',
+                style: tema.labelLarge?.copyWith(
+                  color: AppColors.marca,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SelectableText(
+            texto,
+            style: tema.bodyMedium?.copyWith(
+              color: AppColors.tinta,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _CodigoCanje extends StatelessWidget {
-  const _CodigoCanje({required this.codigo, this.leyenda});
+  const _CodigoCanje({required this.codigo});
   final String codigo;
-  final String? leyenda;
 
   @override
   Widget build(BuildContext context) {
@@ -468,10 +515,6 @@ class _CodigoCanje extends StatelessWidget {
               ),
             ],
           ),
-          if (leyenda != null && leyenda!.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(leyenda!, style: tema.bodySmall),
-          ],
         ],
       ),
     );

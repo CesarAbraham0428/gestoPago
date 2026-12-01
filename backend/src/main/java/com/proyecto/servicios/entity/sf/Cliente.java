@@ -4,7 +4,6 @@ import lombok.Getter;
 import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import java.math.BigDecimal;
 import java.time.LocalDate;
 @Entity @Table(name="clientes") @Getter @Setter
 
@@ -27,7 +26,8 @@ public class Cliente extends Auditado {
     @Column(name="telefono_alternativo", length=10) private String telefonoAlternativo;
     @Column(length=50) private String ocupacion;
     @Column(length=50) private String empresa;
-    @Column(name="ingreso_mensual", precision=18, scale=2) private BigDecimal ingresoMensual;
+    @Convert(converter=RangoIngresoConverter.class)
+    @Column(name="rango_ingreso", length=30) private RangoIngreso rangoIngreso;
     @Enumerated(EnumType.STRING) @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Column(nullable=false, columnDefinition="rol_enum") private Rol rol = Rol.Cliente;
     @Column(nullable=false) private boolean activo = true;

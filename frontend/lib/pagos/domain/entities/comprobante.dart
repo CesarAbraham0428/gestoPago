@@ -5,6 +5,7 @@ class Comprobante {
     required this.monto,
     required this.comision,
     required this.registradoEn,
+    this.upc,
     this.idTx,
     this.numAutorizacion,
     this.referencia,
@@ -18,6 +19,9 @@ class Comprobante {
   final double monto;
   final double comision;
   final DateTime registradoEn;
+
+  /// Referencia única de la operación; permite consultarla después.
+  final String? upc;
   final int? idTx;
   final String? numAutorizacion;
   final String? referencia;

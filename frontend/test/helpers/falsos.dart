@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:frontend/core/catalogos/catalogos.dart';
+import 'package:frontend/core/catalogos/codigo_postal.dart';
 import 'package:flutter/material.dart';
 import 'package:toastification/toastification.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -260,7 +261,7 @@ Perfil perfilPrueba({
   telefonoAlternativo: telefonoAlternativo,
   ocupacion: 'Ingeniera',
   empresa: empresa,
-  ingresoMensual: 25000,
+  rangoIngreso: r'$20,000 a $39,999',
   domicilio: const Domicilio(
     calle: 'Reforma',
     numeroExterior: '10',
@@ -291,6 +292,7 @@ class ClientesFalso implements ClientesRepository {
   final List<FiltrosCliente> filtrosPedidos = [];
   final List<({String rfc, bool activo})> cambios = [];
   final List<({String numeroCuenta, bool activa})> cambiosCuentas = [];
+  final List<({String numeroCuenta, int monto})> depositos = [];
 
   @override
   Future<bool> esAdministrador() async {
@@ -322,6 +324,12 @@ class ClientesFalso implements ClientesRepository {
               )
             : c,
     ];
+  }
+
+  @override
+  Future<void> depositar({required String numeroCuenta, required int monto}) async {
+    if (errorCuenta != null) throw errorCuenta!; // ignore: only_throw_errors
+    depositos.add((numeroCuenta: numeroCuenta, monto: monto));
   }
 
   @override
@@ -393,3 +401,24 @@ class CatalogosFalso implements CatalogosRepository {
     );
   }
 }
+
+/// Repositorio de prueba: devuelve lo configurado por código y cuenta las consultas.
+class CodigoPostalFalso implements CodigoPostalRepository {
+  CodigoPostalFalso(this.datos);
+  final Map<String, DatosCodigoPostal> datos;
+  final consultas = <String>[];
+  Completer<void>? espera;
+
+  @override
+  Future<DatosCodigoPostal?> consultar(String codigoPostal) async {
+    consultas.add(codigoPostal);
+    await espera?.future;
+    return datos[codigoPostal];
+  }
+}
+
+const centro = DatosCodigoPostal(
+  estado: 'Ciudad de México',
+  municipio: 'Cuauhtémoc',
+  colonias: ['Centro', 'Juárez'],
+);
