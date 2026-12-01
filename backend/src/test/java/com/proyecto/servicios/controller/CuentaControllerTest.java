@@ -110,6 +110,34 @@ class CuentaControllerTest {
     }
 
     @Test
+    void depositoValidoLlegaAlServicioConLaIdentidadAutenticada() throws Exception {
+        when(service.depositar(eq(NUMERO), any(BigDecimal.class), eq(7)))
+                .thenReturn(new CuentaResponse(4, 3, NUMERO, new BigDecimal("100000"), true, null, null, null));
+
+        mvc.perform(post("/cuentas/depositar").principal(usuario).contentType("application/json")
+                .content("{\"numeroCuenta\":\"" + NUMERO + "\",\"monto\":100000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("codigo").value(0))
+                .andExpect(jsonPath("datos.saldo").value(100000));
+
+        verify(service).depositar(NUMERO, new BigDecimal("100000"), 7);
+    }
+
+    @Test
+    void depositoFueraDeRangoNoLlegaAlServicio() throws Exception {
+        for (String monto : List.of("100001", "0", "-5", "1.234", "null")) {
+            mvc.perform(post("/cuentas/depositar").principal(usuario).contentType("application/json")
+                    .content("{\"numeroCuenta\":\"" + NUMERO + "\",\"monto\":" + monto + "}"))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/cuentas/depositar").principal(usuario).contentType("application/json")
+                .content("{\"numeroCuenta\":\"" + NUMERO + "\",\"monto\":10,\"clienteId\":9}"))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
     void estadoEsObligatorioEnCambioDeCuenta() throws Exception {
         mvc.perform(patch("/cuentas/estado").principal(usuario).contentType("application/json")
                 .content("{\"numeroCuenta\":\"" + NUMERO + "\"}"))

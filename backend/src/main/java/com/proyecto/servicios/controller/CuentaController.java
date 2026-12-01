@@ -1,6 +1,7 @@
 package com.proyecto.servicios.controller;
 
 import com.proyecto.servicios.models.request.CuentaConsultaRequest;
+import com.proyecto.servicios.models.request.CuentaDepositoRequest;
 import com.proyecto.servicios.models.request.CuentaEstadoRequest;
 import com.proyecto.servicios.models.response.CuentaResponse;
 import com.proyecto.servicios.models.response.ListaGenericResponse;
@@ -37,6 +38,14 @@ public class CuentaController {
             @Valid @RequestBody CuentaEstadoRequest request, Authentication authentication) {
         return GenericResponse.exito("Estado de cuenta actualizado",
                 service.cambiarEstado(request.numeroCuenta(), request.activa(),
+                        Integer.valueOf(authentication.getName())));
+    }
+
+    @PostMapping("/depositar")
+    public GenericResponse<CuentaResponse> depositar(
+            @Valid @RequestBody CuentaDepositoRequest request, Authentication authentication) {
+        return GenericResponse.exito("Depósito realizado",
+                service.depositar(request.numeroCuenta(), request.monto(),
                         Integer.valueOf(authentication.getName())));
     }
 }
